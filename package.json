@@ -1,0 +1,14 @@
+{
+  "name": "notepad",
+  "version": "0.1.0",
+  "description": "A simple, cross-platform desktop notepad",
+  "license": "MIT",
+  "private": true,
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

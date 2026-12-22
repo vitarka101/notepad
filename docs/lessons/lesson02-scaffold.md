@@ -1,0 +1,253 @@
+# Lesson 2 — Building the project skeleton, one file at a time
+
+> Goal: get an empty Electron window on screen, writing every file by hand so
+> you understand each piece. (Templates like `npm create @quick-start/electron`
+> generate all of this at once. We're doing it slowly on purpose.)
+
+---
+
+## Step 1 — `package.json`: the project's ID card
+
+Every Node project starts with a `package.json` at its root. It tells npm and
+other tools what the project is, which libraries it needs, and which commands
+it has.
+
+**Python equivalent:** `pyproject.toml`.
+
+```json
+{
+  "name": "notepad",
+  "version": "0.1.0",
+  "description": "A simple, cross-platform desktop notepad",
+  "license": "MIT",
+  "private": true
+}
+```
+
+It's written in **JSON** (JavaScript Object Notation): `"key": value` pairs
+inside `{ }`. It looks like a Python dict, but JSON is strict: keys need double
+quotes, there are no trailing commas, and there are no comments.
+
+| Line | Meaning |
+|---|---|
+| `"name": "notepad"` | The project's name. Lowercase, no spaces (an npm rule). |
+| `"version": "0.1.0"` | Uses **semantic versioning**, `MAJOR.MINOR.PATCH`. `0.x` means "early, things may still change". `1.0.0` will be the first stable release. |
+| `"description"` | One line about the project. Shown on GitHub and npm. |
+| `"license": "MIT"` | Tells people what they may do with the code. **MIT** is the most popular open-source license: anyone can use, change and sell it, as long as they keep the copyright notice. (Alternatives: **Apache-2.0** adds patent protection; **GPL-3.0** forces derived work to stay open source.) |
+| `"private": true` | Stops anyone from accidentally publishing this to the npm registry. npm is for *libraries* other code imports. Ours is an *app* people download, so it never goes there. This has nothing to do with GitHub visibility, and the code stays open source. |
+
+### Semantic versioning in one table
+
+| Change | Bump | Example |
+|---|---|---|
+| Bug fix, nothing breaks | PATCH | 0.1.0 → 0.1.1 |
+| New feature, nothing breaks | MINOR | 0.1.1 → 0.2.0 |
+| Breaking change | MAJOR | 0.2.0 → 1.0.0 |
+
+> **Usually generated:** `npm init -y` creates this file with defaults. We
+> wrote it by hand so every line makes sense.
+
+**Coming next in this file:** `"scripts"` (our commands, like `npm run dev`),
+`"main"` (which file Electron starts), and `"devDependencies"` (the libraries
+we install).
+
+---
+
+## Step 2 — Installing Electron (our first dependency)
+
+```bash
+npm install --save-dev electron
+```
+
+| Part | Meaning |
+|---|---|
+| `npm install` | Download a library from the npm registry (like `pip install`) |
+| `--save-dev` (short: `-D`) | Record it as a **dev dependency** in `package.json` |
+| `electron` | The package name |
+
+### What changed: 3 things
+
+**1. `package.json` got a new section**
+
+```json
+"devDependencies": {
+  "electron": "^45.8.2"
+}
+```
+
+- `45.8.2` is the version that was installed.
+- `^` (caret) means "any **45.x.x**, but never 46": accept newer minor and
+  patch versions, which shouldn't break anything (semver from Step 1), but
+  never a major version, which might.
+
+**dependencies vs devDependencies**
+
+| | `dependencies` | `devDependencies` |
+|---|---|---|
+| Meaning | Code your app needs *while running* | Tools needed only to *build or develop* it |
+| Examples | React (later) | TypeScript, Vite, ESLint |
+
+Electron is a dev dependency, which seems odd since the app runs *on* it. The
+reason: when we package the app for users, the packaging tool bundles its own
+copy of Electron. The Electron docs say to install it this way.
+
+**2. `node_modules/` appeared**
+
+This is where downloaded libraries live, like a Python `venv/site-packages`,
+but **per project** and created automatically. Electron needed 12 helper
+packages, so there are 13 folders.
+
+The large Electron app itself (100+ MB) downloads the first time Electron runs,
+and is stored in a shared cache outside the project.
+
+**Never commit `node_modules/`.** It's huge, specific to your OS, and anyone
+can recreate it by running `npm install`.
+
+**3. `package-lock.json` appeared**
+
+`package.json` says "electron, any 45.x". The **lockfile** records the
+*exact* version of every package (including the 12 helpers), plus a
+checksum (`integrity`) to detect tampering.
+
+| File | Says | Who edits it |
+|---|---|---|
+| `package.json` | "I want electron ^45" (a range) | You |
+| `package-lock.json` | "Exactly 45.8.2, from this URL, with this checksum" | npm only, never by hand |
+
+**Always commit the lockfile.** Then every contributor and the CI server
+installs *exactly* the same versions, so a bug can't depend on whose computer
+ran the install. (Python equivalent: `poetry.lock` / `uv.lock`.)
+
+---
+
+## Step 3 — `.gitignore`: what git should never track
+
+```gitignore
+node_modules/
+.DS_Store
+.claude/settings.local.json
+```
+
+| Line | Why ignore it |
+|---|---|
+| `node_modules/` | Huge, regenerated by `npm install` (see Step 2) |
+| `.DS_Store` | A hidden file macOS creates in every folder to remember view settings; junk for everyone else |
+| `.claude/settings.local.json` | *Your* personal Claude Code settings; `.local` means not shared |
+
+Each line is a pattern. A trailing `/` means "this folder". You can check that
+it works with `git status`: `node_modules/` no longer shows up.
+
+We'll add more lines later (e.g. build output folders) as they appear.
+
+---
+
+## Step 4 — Our first window (plain JavaScript)
+
+We start in plain JS so you see Electron alone, with no build tools. We'll
+convert it to TypeScript once a build tool is in place.
+
+### `src/main/index.js`
+
+```js
+const { app, BrowserWindow } = require('electron')
+
+app.whenReady().then(() => {
+  const win = new BrowserWindow({ width: 800, height: 600 })
+  win.loadURL('data:text/html,<h1>Hello from Notepad</h1>')
+})
+```
+
+This file is the **main process** (Lesson 1): the Node side, our "server".
+
+**Line 1: `const { app, BrowserWindow } = require('electron')`**
+- `require('electron')` loads the Electron library. Python: `import electron`.
+- `{ app, BrowserWindow } = ...` is **destructuring**: take two things out of
+  what was loaded. Python: `from electron import app, BrowserWindow`.
+- `const` declares a variable that can't be reassigned. JS has three keywords:
+
+  | Keyword | Use |
+  |---|---|
+  | `const` | **Default choice.** Can't be reassigned |
+  | `let` | Only when you *need* to reassign (e.g. a counter) |
+  | `var` | Old and buggy scoping. **Never use it** |
+
+- `require` is the older module style (**CommonJS**). The modern style is
+  `import { app, BrowserWindow } from 'electron'` (**ES modules**). We'll switch to
+  `import` with TypeScript in the next steps; `require` works here with no
+  setup.
+
+**Line 3: `app.whenReady().then(() => { ... })`**
+- `app` represents the whole application (its life cycle: starting, quitting).
+- You can't create windows until Electron has finished starting up.
+  `app.whenReady()` returns a **Promise**: an object meaning "a result that
+  will arrive later".
+- `.then(fn)` means "when it's ready, run `fn`".
+- `() => { ... }` is an **arrow function**, a function without a name.
+  Python: `lambda`, but it can have many lines.
+- Python comparison: roughly `await app.when_ready()` and then the body.
+  (JS also has `async`/`await`, which we'll use later.)
+
+**Line 4: `const win = new BrowserWindow({ width: 800, height: 600 })`**
+- `new BrowserWindow(...)` creates a window. `new` creates an instance of a
+  class. Python: `BrowserWindow(width=800, height=600)` (Python has no `new`).
+- `{ width: 800, height: 600 }` is an **object**, the JS version of a dict.
+  Passing one object of options is the JS way of doing keyword arguments.
+- Each window gets its own **renderer process** (a sandboxed Chromium page).
+
+**Line 5: `win.loadURL('data:text/html,<h1>Hello from Notepad</h1>')`**
+- `loadURL` tells the window which page to show, like typing in an address bar.
+- `data:text/html,...` is a **data URL**: the page's HTML is inside the URL
+  itself, so we don't need an HTML file yet. Next step: a real `index.html`.
+
+### `package.json` changes
+
+```json
+"main": "src/main/index.js",
+"scripts": {
+  "start": "electron ."
+},
+```
+
+| Field | Meaning |
+|---|---|
+| `"main"` | The entry file. Electron reads this to know which file is the main process |
+| `"scripts"` | Named commands. `npm start` (or `npm run start`) runs `electron .` |
+| `electron .` | Run Electron on the current folder (`.`); it finds `"main"` in `package.json` |
+
+**Why scripts?** Contributors don't need to remember commands. Every
+JS project has `npm start`, `npm test` and so on, so anyone can run any project.
+(Python equivalent: `[project.scripts]` or a `Makefile`.) Commands in scripts
+also find tools inside `node_modules/` automatically.
+
+### Run it
+
+```bash
+npm start
+```
+
+A window opens showing **"Hello from Notepad"**. Close it with Cmd+Q.
+
+### What's running? (proof of Lesson 1)
+
+While the app ran, the process list (`pgrep -fl electron`) showed **four
+processes** for one app:
+
+| Process | Role |
+|---|---|
+| `Electron .` | **Main process**: runs our `index.js` |
+| `Electron Helper --type=gpu-process` | Draws graphics using the graphics card |
+| `Electron Helper --type=utility ... NetworkService` | Handles networking |
+| `Electron Helper (Renderer) --type=renderer --enable-sandbox` | **Renderer**: our page, **sandboxed** (no file access) |
+
+That's the multi-process security model from Lesson 1: the renderer runs
+locked down in a sandbox, and only the main process has full access.
+
+### Things we skipped (on purpose, for now)
+
+- **Platform conventions:** on Windows and Linux, apps should quit when the last
+  window closes; on macOS they stay running. We'll add that code later.
+- **Security options and a preload script:** coming when we add file saving (M3).
+
+---
+
+**Next step:** replace the data URL with a real `index.html` page.
