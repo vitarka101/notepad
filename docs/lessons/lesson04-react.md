@@ -1184,5 +1184,6 @@ git checkout main && git pull
 
 ---
 
-**Next lesson:** Lesson 5 (M3) — the preload bridge and IPC, so the app can
-**open and save real files**.
+**Next lesson:** Lesson 5 (M2.5) — window opacity and background color, which
+introduces the preload bridge and IPC. Then Lesson 6 (M3): **open and save
+real files**.

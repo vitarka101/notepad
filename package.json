@@ -1,5 +1,6 @@
 {
   "name": "notepad",
+  "productName": "Notepad",
   "version": "0.1.0",
   "description": "A simple, cross-platform desktop notepad",
   "license": "MIT",

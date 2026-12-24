@@ -4,6 +4,8 @@
   border: none;
   outline: none;
   resize: none;
+  background: transparent;
+  color: inherit;
   font:
     14px/1.5 ui-monospace,
     monospace;

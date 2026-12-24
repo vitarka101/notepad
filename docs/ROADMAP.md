@@ -29,6 +29,16 @@ branch, merged through a pull request, and must pass lint, type-check and tests.
 - [x] Line and character count in the status bar
 - [x] Full-window layout with CSS Modules; follows OS light/dark mode
 
+### M2.5 — Appearance
+
+- [x] Opacity slider (top-right) that fades the whole window (macOS and Windows)
+- [x] Preload script + first IPC message (renderer → main)
+- [x] Native app menu that keeps the standard menus
+- [x] View → Background Color… opening the system color palette
+- [x] View → Float on Top (always on top, Cmd+Shift+T), on by default
+- [x] Show Over Full-Screen Apps (macOS, off by default) + right-click menu with all View items
+- [ ] Remember appearance settings between launches (after M3)
+
 ### M3 — Open and save files
 
 - [ ] Native open/save dialogs in the main process
