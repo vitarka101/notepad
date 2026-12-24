@@ -490,16 +490,18 @@ Lesson 2.
 
 Then on GitHub: **Compare & pull request** → title
 `chore: add code quality tooling and project docs` → **Squash and merge** (click
-the ▾ next to the green button) → delete the branch. Locally:
+the ▾ next to the green button). **Don't delete the branch**: this project
+keeps every branch. Locally:
 
 ```bash
-git checkout main && git pull && git branch -d chore/lint-format
+git checkout main && git pull
 ```
 
-> If `git branch -d` refuses with "not fully merged", that's expected after a
-> **squash** merge: `main` has one _new_ combined commit, not your
-> branch's original commits, so git can't tell they're the same work. Since
-> GitHub shows the PR as merged, use `git branch -D` (capital D = force).
+> **Squash merge + kept branches:** after a squash merge, `main` has one _new_
+> combined commit, not your branch's original commits. So git will say the
+> branch is "not merged" even though it is. That's expected; the PR on GitHub is
+> the record that it was merged. Always start new work from an up-to-date
+> `main`, never from an old branch.
 
 ### What you learned in Lesson 3
 
