@@ -503,6 +503,40 @@ git checkout main && git pull
 > the record that it was merged. Always start new work from an up-to-date
 > `main`, never from an old branch.
 
+### What actually happened: "Can't automatically merge"
+
+We hit exactly this. PR #2 was squash-merged, then one more commit
+(`docs: keep branches after merging`) was added to `chore/lint-format` and a
+new PR was opened. GitHub said **"Can't automatically merge"**.
+
+**Why:** the branch still contained its **original** commits, while `main` had
+the **squashed copy** of the same changes. Git saw two different histories
+editing the same lines and couldn't tell which to keep, so it reported a
+**merge conflict**.
+
+```
+main:              a9d763c ── 1f22bca (squash of #2)
+                         \
+chore/lint-format:        689c967 ── c2f8cb4 ── 5ca806c (new commit)
+                          └─ already in main as 1f22bca, but git can't tell ─┘
+```
+
+**Fix:** a new branch from the latest `main`, carrying over only the new commit:
+
+```bash
+git checkout main && git pull
+git checkout -b docs/keep-branches
+git cherry-pick 5ca806c        # copy just that one commit onto this branch
+git push -u origin docs/keep-branches
+```
+
+**`git cherry-pick <commit>`** copies one commit from anywhere onto your
+current branch. Then close the conflicting PR on GitHub without merging
+(**Close pull request**) and open a new one from the fresh branch.
+
+**Rule of thumb: once a branch is squash-merged, it's finished.** Keep it as
+history, but never add new commits to it. New work = new branch from `main`.
+
 ### What you learned in Lesson 3
 
 - Peer dependencies, and pinning a version (`~`) when the ecosystem lags
