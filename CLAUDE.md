@@ -27,3 +27,4 @@ Milestones are in `docs/ROADMAP.md`.
   to `~6.0` until typescript-eslint supports 7.
 - Keep code minimal; match the existing style.
 - Git: one branch and PR per change, Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`).
+  Squash-merge into `main`. Never delete branches, local or remote; they are kept as history.
