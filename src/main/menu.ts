@@ -1,5 +1,6 @@
-import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { BrowserWindow, clipboard, dialog, Menu, type MenuItemConstructorOptions } from 'electron'
 import { MenuEvent } from '../shared/menu-events'
+import { sharing, startSharing, stopSharing } from './sharing'
 
 const isMac = process.platform === 'darwin'
 
@@ -65,10 +66,42 @@ function viewItems(): MenuItemConstructorOptions[] {
   ]
 }
 
+function copyShareLink() {
+  if (sharing.link) clipboard.writeText(sharing.link)
+}
+
+async function toggleSharing() {
+  if (sharing.link) {
+    stopSharing()
+  } else {
+    try {
+      await startSharing()
+      copyShareLink()
+    } catch (error) {
+      dialog.showErrorBox('Could not start sharing', String(error))
+    }
+  }
+  setAppMenu()
+}
+
+function sharingItems(): MenuItemConstructorOptions[] {
+  return [
+    { label: sharing.link ? 'Stop Sharing' : 'Start Sharing', click: toggleSharing },
+    { label: 'Copy Share Link', enabled: Boolean(sharing.link), click: copyShareLink },
+  ]
+}
+
 export function setAppMenu() {
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' } as const] : []),
-    { role: 'fileMenu' },
+    {
+      label: 'File',
+      submenu: [
+        ...sharingItems(),
+        { type: 'separator' },
+        isMac ? { role: 'close' } : { role: 'quit' },
+      ],
+    },
     { role: 'editMenu' },
     {
       label: 'View',
@@ -99,6 +132,8 @@ export function showContextMenu(window: BrowserWindow) {
     { role: 'selectAll' },
     { type: 'separator' },
     ...viewItems(),
+    { type: 'separator' },
+    ...sharingItems(),
   ]
 
   Menu.buildFromTemplate(template).popup({ window })
