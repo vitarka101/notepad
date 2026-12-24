@@ -28,21 +28,21 @@ It's written in **JSON** (JavaScript Object Notation): `"key": value` pairs
 inside `{ }`. It looks like a Python dict, but JSON is strict: keys need double
 quotes, there are no trailing commas, and there are no comments.
 
-| Line | Meaning |
-|---|---|
-| `"name": "notepad"` | The project's name. Lowercase, no spaces (an npm rule). |
-| `"version": "0.1.0"` | Uses **semantic versioning**, `MAJOR.MINOR.PATCH`. `0.x` means "early, things may still change". `1.0.0` will be the first stable release. |
-| `"description"` | One line about the project. Shown on GitHub and npm. |
-| `"license": "MIT"` | Tells people what they may do with the code. **MIT** is the most popular open-source license: anyone can use, change and sell it, as long as they keep the copyright notice. (Alternatives: **Apache-2.0** adds patent protection; **GPL-3.0** forces derived work to stay open source.) |
-| `"private": true` | Stops anyone from accidentally publishing this to the npm registry. npm is for *libraries* other code imports. Ours is an *app* people download, so it never goes there. This has nothing to do with GitHub visibility, and the code stays open source. |
+| Line                 | Meaning                                                                                                                                                                                                                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"name": "notepad"`  | The project's name. Lowercase, no spaces (an npm rule).                                                                                                                                                                                                                                  |
+| `"version": "0.1.0"` | Uses **semantic versioning**, `MAJOR.MINOR.PATCH`. `0.x` means "early, things may still change". `1.0.0` will be the first stable release.                                                                                                                                               |
+| `"description"`      | One line about the project. Shown on GitHub and npm.                                                                                                                                                                                                                                     |
+| `"license": "MIT"`   | Tells people what they may do with the code. **MIT** is the most popular open-source license: anyone can use, change and sell it, as long as they keep the copyright notice. (Alternatives: **Apache-2.0** adds patent protection; **GPL-3.0** forces derived work to stay open source.) |
+| `"private": true`    | Stops anyone from accidentally publishing this to the npm registry. npm is for _libraries_ other code imports. Ours is an _app_ people download, so it never goes there. This has nothing to do with GitHub visibility, and the code stays open source.                                  |
 
 ### Semantic versioning in one table
 
-| Change | Bump | Example |
-|---|---|---|
-| Bug fix, nothing breaks | PATCH | 0.1.0 → 0.1.1 |
+| Change                      | Bump  | Example       |
+| --------------------------- | ----- | ------------- |
+| Bug fix, nothing breaks     | PATCH | 0.1.0 → 0.1.1 |
 | New feature, nothing breaks | MINOR | 0.1.1 → 0.2.0 |
-| Breaking change | MAJOR | 0.2.0 → 1.0.0 |
+| Breaking change             | MAJOR | 0.2.0 → 1.0.0 |
 
 > **Usually generated:** `npm init -y` creates this file with defaults. We
 > wrote it by hand so every line makes sense.
@@ -59,11 +59,11 @@ we install).
 npm install --save-dev electron
 ```
 
-| Part | Meaning |
-|---|---|
-| `npm install` | Download a library from the npm registry (like `pip install`) |
-| `--save-dev` (short: `-D`) | Record it as a **dev dependency** in `package.json` |
-| `electron` | The package name |
+| Part                       | Meaning                                                       |
+| -------------------------- | ------------------------------------------------------------- |
+| `npm install`              | Download a library from the npm registry (like `pip install`) |
+| `--save-dev` (short: `-D`) | Record it as a **dev dependency** in `package.json`           |
+| `electron`                 | The package name                                              |
 
 ### What changed: 3 things
 
@@ -82,12 +82,12 @@ npm install --save-dev electron
 
 **dependencies vs devDependencies**
 
-| | `dependencies` | `devDependencies` |
-|---|---|---|
-| Meaning | Code your app needs *while running* | Tools needed only to *build or develop* it |
-| Examples | React (later) | TypeScript, Vite, ESLint |
+|          | `dependencies`                      | `devDependencies`                          |
+| -------- | ----------------------------------- | ------------------------------------------ |
+| Meaning  | Code your app needs _while running_ | Tools needed only to _build or develop_ it |
+| Examples | React (later)                       | TypeScript, Vite, ESLint                   |
 
-Electron is a dev dependency, which seems odd since the app runs *on* it. The
+Electron is a dev dependency, which seems odd since the app runs _on_ it. The
 reason: when we package the app for users, the packaging tool bundles its own
 copy of Electron. The Electron docs say to install it this way.
 
@@ -106,16 +106,16 @@ can recreate it by running `npm install`.
 **3. `package-lock.json` appeared**
 
 `package.json` says "electron, any 45.x". The **lockfile** records the
-*exact* version of every package (including the 12 helpers), plus a
+_exact_ version of every package (including the 12 helpers), plus a
 checksum (`integrity`) to detect tampering.
 
-| File | Says | Who edits it |
-|---|---|---|
-| `package.json` | "I want electron ^45" (a range) | You |
+| File                | Says                                                | Who edits it            |
+| ------------------- | --------------------------------------------------- | ----------------------- |
+| `package.json`      | "I want electron ^45" (a range)                     | You                     |
 | `package-lock.json` | "Exactly 45.8.2, from this URL, with this checksum" | npm only, never by hand |
 
 **Always commit the lockfile.** Then every contributor and the CI server
-installs *exactly* the same versions, so a bug can't depend on whose computer
+installs _exactly_ the same versions, so a bug can't depend on whose computer
 ran the install. (Python equivalent: `poetry.lock` / `uv.lock`.)
 
 ---
@@ -128,11 +128,11 @@ node_modules/
 .claude/settings.local.json
 ```
 
-| Line | Why ignore it |
-|---|---|
-| `node_modules/` | Huge, regenerated by `npm install` (see Step 2) |
-| `.DS_Store` | A hidden file macOS creates in every folder to remember view settings; junk for everyone else |
-| `.claude/settings.local.json` | *Your* personal Claude Code settings; `.local` means not shared |
+| Line                          | Why ignore it                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `node_modules/`               | Huge, regenerated by `npm install` (see Step 2)                                               |
+| `.DS_Store`                   | A hidden file macOS creates in every folder to remember view settings; junk for everyone else |
+| `.claude/settings.local.json` | _Your_ personal Claude Code settings; `.local` means not shared                               |
 
 Each line is a pattern. A trailing `/` means "this folder". You can check that
 it works with `git status`: `node_modules/` no longer shows up.
@@ -160,16 +160,17 @@ app.whenReady().then(() => {
 This file is the **main process** (Lesson 1): the Node side, our "server".
 
 **Line 1: `const { app, BrowserWindow } = require('electron')`**
+
 - `require('electron')` loads the Electron library. Python: `import electron`.
 - `{ app, BrowserWindow } = ...` is **destructuring**: take two things out of
   what was loaded. Python: `from electron import app, BrowserWindow`.
 - `const` declares a variable that can't be reassigned. JS has three keywords:
 
-  | Keyword | Use |
-  |---|---|
-  | `const` | **Default choice.** Can't be reassigned |
-  | `let` | Only when you *need* to reassign (e.g. a counter) |
-  | `var` | Old and buggy scoping. **Never use it** |
+  | Keyword | Use                                               |
+  | ------- | ------------------------------------------------- |
+  | `const` | **Default choice.** Can't be reassigned           |
+  | `let`   | Only when you _need_ to reassign (e.g. a counter) |
+  | `var`   | Old and buggy scoping. **Never use it**           |
 
 - `require` is the older module style (**CommonJS**). The modern style is
   `import { app, BrowserWindow } from 'electron'` (**ES modules**). We'll switch to
@@ -177,6 +178,7 @@ This file is the **main process** (Lesson 1): the Node side, our "server".
   setup.
 
 **Line 3: `app.whenReady().then(() => { ... })`**
+
 - `app` represents the whole application (its life cycle: starting, quitting).
 - You can't create windows until Electron has finished starting up.
   `app.whenReady()` returns a **Promise**: an object meaning "a result that
@@ -193,7 +195,7 @@ This file is the **main process** (Lesson 1): the Node side, our "server".
   function createWindow() {
     const win = new BrowserWindow({ width: 800, height: 600 })
   }
-  app.whenReady().then(createWindow)   // no () — pass the function, don't call it
+  app.whenReady().then(createWindow) // no () — pass the function, don't call it
 
   // Inline arrow function (what we wrote)
   app.whenReady().then(() => {
@@ -203,10 +205,12 @@ This file is the **main process** (Lesson 1): the Node side, our "server".
 
   Passing a function for someone else to call later is called a
   **callback**. Python: `button.on_click(save)`.
+
 - Python comparison: roughly `await app.when_ready()` and then the body.
   (JS also has `async`/`await`, which we'll use later.)
 
 **Line 4: `const win = new BrowserWindow({ width: 800, height: 600 })`**
+
 - `new BrowserWindow(...)` creates a window. `new` creates an instance of a
   class. Python: `BrowserWindow(width=800, height=600)` (Python has no `new`).
 - `{ width: 800, height: 600 }` is an **object**, the JS version of a dict.
@@ -214,6 +218,7 @@ This file is the **main process** (Lesson 1): the Node side, our "server".
 - Each window gets its own **renderer process** (a sandboxed Chromium page).
 
 **Line 5: `win.loadURL('data:text/html,<h1>Hello from Notepad</h1>')`**
+
 - `loadURL` tells the window which page to show, like typing in an address bar.
 - `data:text/html,...` is a **data URL**: the page's HTML is inside the URL
   itself, so we don't need an HTML file yet. Next step: a real `index.html`.
@@ -227,10 +232,10 @@ This file is the **main process** (Lesson 1): the Node side, our "server".
 },
 ```
 
-| Field | Meaning |
-|---|---|
-| `"main"` | The entry file. Electron reads this to know which file is the main process |
-| `"scripts"` | Named commands. `npm start` (or `npm run start`) runs `electron .` |
+| Field        | Meaning                                                                       |
+| ------------ | ----------------------------------------------------------------------------- |
+| `"main"`     | The entry file. Electron reads this to know which file is the main process    |
+| `"scripts"`  | Named commands. `npm start` (or `npm run start`) runs `electron .`            |
 | `electron .` | Run Electron on the current folder (`.`); it finds `"main"` in `package.json` |
 
 **Why scripts?** Contributors don't need to remember commands. Every
@@ -251,11 +256,11 @@ A window opens showing **"Hello from Notepad"**. Close it with Cmd+Q.
 While the app ran, the process list (`pgrep -fl electron`) showed **four
 processes** for one app:
 
-| Process | Role |
-|---|---|
-| `Electron .` | **Main process**: runs our `index.js` |
-| `Electron Helper --type=gpu-process` | Draws graphics using the graphics card |
-| `Electron Helper --type=utility ... NetworkService` | Handles networking |
+| Process                                                       | Role                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------ |
+| `Electron .`                                                  | **Main process**: runs our `index.js`                  |
+| `Electron Helper --type=gpu-process`                          | Draws graphics using the graphics card                 |
+| `Electron Helper --type=utility ... NetworkService`           | Handles networking                                     |
 | `Electron Helper (Renderer) --type=renderer --enable-sandbox` | **Renderer**: our page, **sandboxed** (no file access) |
 
 That's the multi-process security model from Lesson 1: the renderer runs
@@ -290,16 +295,16 @@ locked down in a sandbox, and only the main process has full access.
 **HTML** describes a page's structure using **tags**: `<tag>content</tag>`.
 Tags nest inside each other like folders.
 
-| Line | Meaning |
-|---|---|
-| `<!doctype html>` | "This is modern HTML5." Without it, browsers fall back to an old compatibility mode |
-| `<html lang="en">` | The root of the page. `lang` helps screen readers and spell-checkers (accessibility) |
-| `<head>` | Information **about** the page. Not shown on screen |
-| `<meta charset="UTF-8" />` | Text encoding, so any language and emoji display correctly |
-| `<meta http-equiv="Content-Security-Policy" ...>` | **Security** (see below) |
-| `<title>Notepad</title>` | The window title |
-| `<body>` | What is actually **shown** |
-| `<h1>...</h1>` | A level-1 heading (big bold text) |
+| Line                                              | Meaning                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `<!doctype html>`                                 | "This is modern HTML5." Without it, browsers fall back to an old compatibility mode  |
+| `<html lang="en">`                                | The root of the page. `lang` helps screen readers and spell-checkers (accessibility) |
+| `<head>`                                          | Information **about** the page. Not shown on screen                                  |
+| `<meta charset="UTF-8" />`                        | Text encoding, so any language and emoji display correctly                           |
+| `<meta http-equiv="Content-Security-Policy" ...>` | **Security** (see below)                                                             |
+| `<title>Notepad</title>`                          | The window title                                                                     |
+| `<body>`                                          | What is actually **shown**                                                           |
+| `<h1>...</h1>`                                    | A level-1 heading (big bold text)                                                    |
 
 The `/>` in `<meta ... />` marks a tag with no content and no closing tag.
 
@@ -308,7 +313,7 @@ The `/>` in `<meta ... />` marks a tag with no content and no closing tag.
 `default-src 'self'` means: **this page may only load code and files from
 our own app**, so nothing from the internet and no inline scripts.
 
-Why it matters: in a notepad, users open files written by *anyone*. If a
+Why it matters: in a notepad, users open files written by _anyone_. If a
 malicious file managed to inject `<script>` into our page, CSP blocks it from
 running. Electron's official **security checklist** requires a CSP, and
 without one Electron prints a security warning in the console.
@@ -350,11 +355,11 @@ help new contributors find their way around immediately.
 npm install --save-dev electron-vite vite typescript
 ```
 
-| Package | Role |
-|---|---|
-| `vite` | The build tool (Lesson 1, §4) |
-| `electron-vite` | Configures Vite for Electron's processes (main, preload, renderer) |
-| `typescript` | The TypeScript compiler (`tsc`). Used for **type-checking** in the next step |
+| Package         | Role                                                                         |
+| --------------- | ---------------------------------------------------------------------------- |
+| `vite`          | The build tool (Lesson 1, §4)                                                |
+| `electron-vite` | Configures Vite for Electron's processes (main, preload, renderer)           |
+| `typescript`    | The TypeScript compiler (`tsc`). Used for **type-checking** in the next step |
 
 All three are **dev** dependencies: they build the app; users never need them.
 
@@ -375,13 +380,13 @@ export default defineConfig({
 })
 ```
 
-| Line | Meaning |
-|---|---|
-| `import { defineConfig } from 'electron-vite'` | The modern **ES module** import (replaces `require`) |
-| `export default ...` | "This is what this file provides." The tool reads it. Python: like a module-level variable another script imports |
-| `defineConfig({...})` | Does nothing at runtime; it gives your editor **autocomplete and type checks** for the config |
-| `main: {}` | Build the main process with **defaults** (entry: `src/main/index.ts`) |
-| `renderer: {}` | Build the renderer with defaults (entry: `src/renderer/index.html`) |
+| Line                                           | Meaning                                                                                                           |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `import { defineConfig } from 'electron-vite'` | The modern **ES module** import (replaces `require`)                                                              |
+| `export default ...`                           | "This is what this file provides." The tool reads it. Python: like a module-level variable another script imports |
+| `defineConfig({...})`                          | Does nothing at runtime; it gives your editor **autocomplete and type checks** for the config                     |
+| `main: {}`                                     | Build the main process with **defaults** (entry: `src/main/index.ts`)                                             |
+| `renderer: {}`                                 | Build the renderer with defaults (entry: `src/renderer/index.html`)                                               |
 
 `{}` means "no custom settings". Following the tool's **conventions** keeps the
 config tiny. We'll add `preload: {}` in M3, when we create the preload script.
@@ -402,6 +407,7 @@ app.whenReady().then(() => {
 ```
 
 **Line 1: `import { join } from 'node:path'`**
+
 - `node:path` is Node's built-in path module. Python: `os.path`.
 - `join` combines path pieces with the right separator (`/` on Mac, `\` on
   Windows). Python: `os.path.join`.
@@ -412,6 +418,7 @@ app.whenReady().then(() => {
 `require`, in modern syntax. (`.ts` files use `import`.)
 
 **Line 6: `const devServerUrl = process.env.ELECTRON_RENDERER_URL`**
+
 - `process.env` holds the **environment variables**. Python: `os.environ.get(...)`.
 - In **dev mode**, electron-vite starts a local web server for the page and
   puts its address (`http://localhost:5173`) in this variable.
@@ -419,6 +426,7 @@ app.whenReady().then(() => {
   (JS's "no value", like Python's `None`).
 
 **Lines 8–9: `if (...) ... else ...`**
+
 - Dev: load the page from the **dev server**, which gives us **hot reload**
   (edit HTML or CSS and the window updates instantly).
 - Built: load the **built file** from disk.
@@ -426,6 +434,7 @@ app.whenReady().then(() => {
   condition; with one statement per branch, `{ }` braces are optional.
 
 **`join(__dirname, '../renderer/index.html')`**
+
 - `__dirname` = the folder of the **running** file. After building, that's
   `out/main/`, so `../renderer/index.html` → `out/renderer/index.html`.
 - Python equivalent: `os.path.dirname(__file__)`.
@@ -441,11 +450,11 @@ app.whenReady().then(() => {
 },
 ```
 
-| Script | What it does | When to use |
-|---|---|---|
-| `npm run dev` | Dev server + hot reload + opens the app | **Daily development** |
-| `npm run build` | Compile everything into `out/` | Before packaging, and in CI |
-| `npm start` | Build, then run the built version | Check the "real" app behaves the same |
+| Script          | What it does                            | When to use                           |
+| --------------- | --------------------------------------- | ------------------------------------- |
+| `npm run dev`   | Dev server + hot reload + opens the app | **Daily development**                 |
+| `npm run build` | Compile everything into `out/`          | Before packaging, and in CI           |
+| `npm start`     | Build, then run the built version       | Check the "real" app behaves the same |
 
 `"main"` now points at the **built** file `out/main/index.js`. Electron only
 runs JavaScript, never TypeScript, so it runs what Vite produced.
@@ -480,10 +489,10 @@ That's a few seconds saved hundreds of times a day, and it keeps you focused.
 
 **Two levels of hot reload**
 
-| Level | What happens | When |
-|---|---|---|
-| **Full reload** | The whole page refreshes (like pressing F5). Anything you typed is lost | Editing `index.html` (what we have now) |
-| **HMR** (Hot Module Replacement) | Only the changed piece of code is swapped in; the rest of the page **keeps its state** | Editing JS/TS and CSS, and React components (React's version is called *Fast Refresh*) |
+| Level                            | What happens                                                                           | When                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Full reload**                  | The whole page refreshes (like pressing F5). Anything you typed is lost                | Editing `index.html` (what we have now)                                                |
+| **HMR** (Hot Module Replacement) | Only the changed piece of code is swapped in; the rest of the page **keeps its state** | Editing JS/TS and CSS, and React components (React's version is called _Fast Refresh_) |
 
 Example later in the course: you've typed a paragraph into the notepad and
 change the status bar's color. With HMR the color updates and **your text stays**.
@@ -504,12 +513,12 @@ we'll consider adding that once we edit the main process often.
 
 ### 6.6 Which files are watched? (and can code live outside `src/renderer/`?)
 
-**npm is not the one watching.** npm only *starts* the command in the
+**npm is not the one watching.** npm only _starts_ the command in the
 `"dev"` script. **Vite** (run by electron-vite) does the watching.
 
 **Vite follows imports, not folders.** It starts at the page entry
 (`src/renderer/index.html`) and follows every `import`, then the imports of
-*those* files, and so on. The result is called the **module graph**. Every
+_those_ files, and so on. The result is called the **module graph**. Every
 file in the graph is watched, **wherever it lives**:
 
 ```
@@ -527,7 +536,7 @@ So:
   We'll use it in M3 for the types describing file open/save messages.
 
 **Why `src/renderer/` then?** It's an electron-vite **default** (convention
-over configuration). You *can* change it:
+over configuration). You _can_ change it:
 
 ```ts
 export default defineConfig({
@@ -541,11 +550,11 @@ developer knows where to look.
 
 **Different kinds of "config" behave differently**
 
-| You change… | What happens |
-|---|---|
-| Code imported by the page (e.g. `src/shared/config.ts`) | Hot reload (HMR) |
-| Code imported by the main process | App must restart (Ctrl+C → `npm run dev`, or `--watch`) |
-| Build config (`electron.vite.config.ts`) | Vite normally restarts the dev server by itself; if not, restart manually |
+| You change…                                                                | What happens                                                                         |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Code imported by the page (e.g. `src/shared/config.ts`)                    | Hot reload (HMR)                                                                     |
+| Code imported by the main process                                          | App must restart (Ctrl+C → `npm run dev`, or `--watch`)                              |
+| Build config (`electron.vite.config.ts`)                                   | Vite normally restarts the dev server by itself; if not, restart manually            |
 | **User settings** saved while the app runs (e.g. font size in a JSON file) | Not part of the build at all. Our code reads the file at runtime (a later milestone) |
 
 ### What a build does
@@ -561,7 +570,7 @@ Vite **removes the types** and converts `import` into whatever Electron runs.
 
 ### Important: Vite does NOT check types
 
-Vite only *strips* types, for speed, and never checks them. Code with a type error
+Vite only _strips_ types, for speed, and never checks them. Code with a type error
 still builds. Checking is TypeScript's (`tsc`) job, which we'll set up next with
 a `tsconfig.json`.
 
@@ -585,10 +594,10 @@ other code's types. The `@types/...` packages are a huge community collection
 **Why `@24` and not the latest?** The types should match the Node that **runs**
 our code. That's the Node **inside Electron**, not the one on your computer:
 
-| Node | Version | Runs |
-|---|---|---|
-| Your system (`node -v`) | 26 | npm, Vite, tsc (development tools) |
-| Inside Electron 45 | **24** | **Our app's main process** |
+| Node                    | Version | Runs                               |
+| ----------------------- | ------- | ---------------------------------- |
+| Your system (`node -v`) | 26      | npm, Vite, tsc (development tools) |
+| Inside Electron 45      | **24**  | **Our app's main process**         |
 
 We checked with
 `ELECTRON_RUN_AS_NODE=1 npx electron -e "console.log(process.versions.node)"`.
@@ -620,17 +629,17 @@ Electron's Node 24 doesn't have.
 Every TS project has one. Python equivalent: the `[tool.mypy]` section in
 `pyproject.toml`.
 
-| Option | Meaning |
-|---|---|
-| `"target": "esnext"` | Assume the newest JavaScript features are available (Electron's Chromium and Node are modern) |
-| `"module": "esnext"` | We write modern `import`/`export` |
-| `"moduleResolution": "bundler"` | Find imported files **the way Vite does**. Use this whenever a bundler builds your code |
-| `"types": ["node"]` | Load the Node types from 7.1. (TypeScript 6+ loads **no** `@types` automatically; you list what you need) |
-| **`"strict": true`** | Turn on **all** the strict checks. Most important line (below) |
-| `"noEmit": true` | **Only check**, don't write `.js` files. Vite does the building; `tsc` only checks |
-| `"isolatedModules": true` | Warn about TS features that a fast file-by-file tool like Vite can't handle. Vite's docs recommend it |
-| `"skipLibCheck": true` | Don't type-check the libraries inside `node_modules/`. Faster, and their bugs aren't ours to fix |
-| `"include": [...]` | Which files to check: the main process and our Vite config |
+| Option                          | Meaning                                                                                                   |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `"target": "esnext"`            | Assume the newest JavaScript features are available (Electron's Chromium and Node are modern)             |
+| `"module": "esnext"`            | We write modern `import`/`export`                                                                         |
+| `"moduleResolution": "bundler"` | Find imported files **the way Vite does**. Use this whenever a bundler builds your code                   |
+| `"types": ["node"]`             | Load the Node types from 7.1. (TypeScript 6+ loads **no** `@types` automatically; you list what you need) |
+| **`"strict": true`**            | Turn on **all** the strict checks. Most important line (below)                                            |
+| `"noEmit": true`                | **Only check**, don't write `.js` files. Vite does the building; `tsc` only checks                        |
+| `"isolatedModules": true`       | Warn about TS features that a fast file-by-file tool like Vite can't handle. Vite's docs recommend it     |
+| `"skipLibCheck": true`          | Don't type-check the libraries inside `node_modules/`. Faster, and their bugs aren't ours to fix          |
+| `"include": [...]`              | Which files to check: the main process and our Vite config                                                |
 
 **`strict: true`, the most important line.** Among other checks, it turns on:
 
@@ -644,7 +653,7 @@ For example, our code already handles this correctly:
 
 ```ts
 const devServerUrl = process.env.ELECTRON_RENDERER_URL // type: string | undefined
-if (devServerUrl) win.loadURL(devServerUrl)            // inside the if: string ✅
+if (devServerUrl) win.loadURL(devServerUrl) // inside the if: string ✅
 ```
 
 If you wrote `win.loadURL(devServerUrl)` **without** the `if`, strict mode would
@@ -677,10 +686,10 @@ npm run typecheck
 
   That's `file(line,column)`, an error code, and the message.
 
-| Command | Checks types? | Builds? | Speed |
-|---|---|---|---|
-| `npm run dev` / `build` (Vite) | ❌ | ✅ | Very fast |
-| `npm run typecheck` (tsc) | ✅ | ❌ | Slower (reads everything) |
+| Command                        | Checks types? | Builds? | Speed                     |
+| ------------------------------ | ------------- | ------- | ------------------------- |
+| `npm run dev` / `build` (Vite) | ❌            | ✅      | Very fast                 |
+| `npm run typecheck` (tsc)      | ✅            | ❌      | Slower (reads everything) |
 
 Your editor (VS Code) also runs the checker **live** and underlines errors as you
 type. `npm run typecheck` is the same check for the terminal, and later for
@@ -717,13 +726,13 @@ notepad/
 
 ### Commands you now have
 
-| Command | Does |
-|---|---|
-| `npm install` | Install all dependencies (run after cloning) |
-| `npm run dev` | Develop with hot reload |
-| `npm run build` | Compile to `out/` |
-| `npm start` | Run the built app |
-| `npm run typecheck` | Check types |
+| Command             | Does                                         |
+| ------------------- | -------------------------------------------- |
+| `npm install`       | Install all dependencies (run after cloning) |
+| `npm run dev`       | Develop with hot reload                      |
+| `npm run build`     | Compile to `out/`                            |
+| `npm start`         | Run the built app                            |
+| `npm run typecheck` | Check types                                  |
 
 ### Commit messages: our history vs the standard
 
@@ -773,12 +782,14 @@ Open one on GitHub (you're the reviewer for now):
 
    ```markdown
    ## What
+
    - Electron main process opening a window
    - electron-vite build with dev server + hot reload
    - Strict TypeScript with `npm run typecheck`
    - Lessons 1–2 and roadmap
 
    ## How to test
+
    npm install
    npm run typecheck
    npm run dev
