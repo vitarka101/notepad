@@ -31,10 +31,12 @@ branch, merged through a pull request, and must pass lint, type-check and tests.
 
 ### M2.5 — Appearance
 
-- [ ] Opacity slider (top-right) that fades the whole window (macOS and Windows)
-- [ ] Preload script + first IPC message (renderer → main)
-- [ ] Native app menu that keeps the standard menus
-- [ ] View → Background Color… opening the system color palette
+- [x] Opacity slider (top-right) that fades the whole window (macOS and Windows)
+- [x] Preload script + first IPC message (renderer → main)
+- [x] Native app menu that keeps the standard menus
+- [x] View → Background Color… opening the system color palette
+- [x] View → Float on Top (always on top, Cmd+Shift+T), on by default
+- [x] Show Over Full-Screen Apps (macOS, off by default) + right-click menu with all View items
 - [ ] Remember appearance settings between launches (after M3)
 
 ### M3 — Open and save files

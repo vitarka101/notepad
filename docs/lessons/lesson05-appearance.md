@@ -332,5 +332,556 @@ window.
 
 ---
 
-**Next step:** a native **app menu**, keeping the standard File/Edit/Window menus,
-plus our own **View → Background Color…** item.
+## Step 3 — The native app menu
+
+### `src/main/menu.ts`
+
+```ts
+import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { MenuEvent } from '../shared/menu-events'
+
+function sendMenuEvent(window: unknown, name: string) {
+  if (window instanceof BrowserWindow) {
+    window.webContents.executeJavaScript(`dispatchEvent(new Event('${name}'))`, true)
+  }
+}
+
+export function setAppMenu() {
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as const] : []),
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        {
+          label: 'Background Color…',
+          click: (_item, window) => sendMenuEvent(window, MenuEvent.PickBackground),
+        },
+        {
+          label: 'Reset Background',
+          click: (_item, window) => sendMenuEvent(window, MenuEvent.ResetBackground),
+        },
+        { type: 'separator' },
+        { role: 'reload' },
+        // ... zoom, dev tools, full screen
+      ],
+    },
+    { role: 'windowMenu' },
+  ]
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+```
+
+**Why its own file?** `index.ts` is for starting the app. The menu is a
+separate concern that will grow (File → Open/Save in M3). One topic per file.
+
+### A menu is just data: the **template**
+
+The menu is described as an **array of objects**, one per top-level menu, and
+`Menu.buildFromTemplate` turns it into a real menu. (Like React: describe
+it and let the library build it.)
+
+| Item shape                          | Meaning                                               |
+| ----------------------------------- | ----------------------------------------------------- |
+| `{ role: 'editMenu' }`              | A **role**: Electron builds the standard menu for you |
+| `{ label: 'View', submenu: [...] }` | A custom top-level menu with items inside             |
+| `{ label: '…', click: fn }`         | A custom item; `fn` runs when clicked                 |
+| `{ type: 'separator' }`             | A divider line                                        |
+
+### Roles: don't lose Copy and Paste
+
+**`Menu.setApplicationMenu` replaces the entire default menu.** If we only
+listed our View menu, **Cmd+C / Cmd+V / Cmd+Q would stop working**: those
+shortcuts come from menu items. **Roles** rebuild the standard menus, with the
+correct names, shortcuts and translations for each OS:
+
+| Role                                  | Gives you                                      |
+| ------------------------------------- | ---------------------------------------------- |
+| `appMenu`                             | (macOS) About, Hide, **Quit**                  |
+| `fileMenu`                            | Close Window (Quit on Windows/Linux)           |
+| `editMenu`                            | **Undo, Redo, Cut, Copy, Paste, Select All**   |
+| `reload`, `toggleDevTools`, `zoomIn`… | Individual standard items inside our View menu |
+| `windowMenu`                          | Minimize, Zoom, window list                    |
+
+Our test confirmed the Edit menu still has
+`undo, redo, cut, copy, paste, pasteandmatchstyle, delete, selectall`.
+
+**`process.platform === 'darwin'`**: `darwin` is macOS's internal name. Only
+macOS has the app-name menu, so we add it **only there**:
+
+```ts
+...(isMac ? [{ role: 'appMenu' }] : [])
+```
+
+`...` is **spread**: insert the items of this array here. With `[]`, nothing
+is inserted. Python: `[*(['x'] if is_mac else []), 'File', ...]`.
+
+**`as const`** tells TypeScript that `'appMenu'` is that **exact** text, not just any
+`string`, so it matches the `role` type. **`: MenuItemConstructorOptions[]`**
+gives the whole template autocomplete and checking.
+
+### Sending the menu click to the page
+
+```ts
+window.webContents.executeJavaScript(`dispatchEvent(new Event('${name}'))`, true)
+```
+
+This is approach **C** from Step 0's prototype:
+
+- `executeJavaScript(code, true)` runs code in the page, and `true` =
+  **`userGesture`**: treat it as a real user action, so `showPicker()` is
+  allowed.
+- The code only **fires a named event** (`menu:pick-background`). It doesn't
+  call any page function. The page decides how to react.
+- **Safe** because the code is a **fixed string from our own code**, never
+  user input. (Running code built from user input would be a code-injection hole.)
+
+**`window: unknown` + `instanceof BrowserWindow`**: Electron gives the click
+handler the focused window, which could be missing (no window open) or a
+non-browser window type. `instanceof` checks it's a real `BrowserWindow` before
+we use `.webContents`. Python: `isinstance(window, BrowserWindow)`.
+
+### `src/shared/menu-events.ts`
+
+```ts
+export const MenuEvent = {
+  PickBackground: 'menu:pick-background',
+  ResetBackground: 'menu:reset-background',
+} as const
+```
+
+Main **sends** these names and the renderer **listens** for them. One shared
+constant means a typo can't silently break the connection. Python analogy: an
+`Enum`.
+
+### `productName` in `package.json`
+
+```json
+"productName": "Notepad",
+```
+
+The app menu was titled **"notepad"** (from `"name"`, which must be lowercase
+for npm). `productName` is the **human-facing** name Electron uses instead.
+(In dev, macOS may still show "Electron" in bold in the menu bar, because it reads
+that from the Electron program. The packaged app shows "Notepad".)
+
+---
+
+## Step 4 — Background color
+
+### `BackgroundPicker.tsx`: a hidden color input that listens to the menu
+
+```tsx
+export function BackgroundPicker({ value, onChange }: BackgroundPickerProps) {
+  const input = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const pick = () => input.current?.showPicker()
+    const reset = () => onChange(null)
+    window.addEventListener(MenuEvent.PickBackground, pick)
+    window.addEventListener(MenuEvent.ResetBackground, reset)
+    return () => {
+      window.removeEventListener(MenuEvent.PickBackground, pick)
+      window.removeEventListener(MenuEvent.ResetBackground, reset)
+    }
+  }, [onChange])
+
+  return (
+    <input
+      ref={input}
+      type="color"
+      hidden
+      value={value ?? '#ffffff'}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  )
+}
+```
+
+**`<input type="color" hidden>`**: HTML's built-in color input. On macOS,
+Chromium opens the **system color palette** for it. `hidden` = not shown on
+screen; we only need its picker, not its little color square.
+
+#### Two new hooks
+
+**`useRef`**: a way to **hold on to a real page element**.
+
+```tsx
+const input = useRef<HTMLInputElement>(null)
+<input ref={input} ... />
+// later: input.current is the actual <input> element
+```
+
+React normally handles the page for you, but some things need the **real element**:
+calling `.showPicker()`, focusing, measuring. `ref={input}` tells React to put the
+element into `input.current`. `<HTMLInputElement>` is a **type argument**
+(a "generic"): "this ref holds an input element". Python:
+`Optional[HTMLInputElement]`.
+
+**`useEffect`**: run code **after** React renders, to sync with something
+**outside React**.
+
+Here, "outside React" means **window events** from main. We
+**subscribe** when the component appears:
+
+```tsx
+useEffect(() => {
+  window.addEventListener(...)     // subscribe
+  return () => window.removeEventListener(...)   // the "cleanup": unsubscribe
+}, [onChange])
+```
+
+| Part                 | Meaning                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------- |
+| The function         | Runs after the component first appears on screen                                                           |
+| `return () => {...}` | The **cleanup**: runs when the component disappears (or before the effect runs again)                      |
+| `[onChange]`         | **Dependencies**: re-run the effect only if these change. `setBackground` never changes, so this runs once |
+
+**Why the cleanup matters:** without it, every re-subscribe would add **another**
+listener, so one menu click would fire several times. StrictMode (Lesson 4)
+deliberately runs effects **twice** in dev to expose missing cleanups.
+Python analogy: a context manager's `__enter__` / `__exit__`.
+
+**`?.showPicker()`**: `input.current` is `null` until the element exists.
+Optional chaining skips the call instead of crashing.
+
+#### Event handler vs effect (when to use which)
+
+| Situation                                     | Use           | Our example                                               |
+| --------------------------------------------- | ------------- | --------------------------------------------------------- |
+| The **user** did something in our UI          | Event handler | Slider → `changeOpacity` (Step 2)                         |
+| Keep in sync with something **outside** React | `useEffect`   | Listening to menu events; setting `document.body`'s color |
+
+### `App.tsx`: state for the color, applied to the page
+
+```tsx
+const [background, setBackground] = useState<string | null>(null)
+
+useEffect(() => {
+  document.body.style.backgroundColor = background ?? ''
+  document.body.style.color = background ? textColorFor(background) : ''
+}, [background])
+// ...
+<BackgroundPicker value={background} onChange={setBackground} />
+```
+
+**`useState<string | null>(null)`**: the type is "a color, **or** `null` =
+no custom color (use the theme default)". With just `useState(null)`,
+TypeScript would think it could **only ever** be `null`, so we say the type
+explicitly.
+
+**The effect:** `<body>` is **outside** what React draws (React only owns
+`<div id="root">`), so we sync it in an effect that runs **whenever `background`
+changes**.
+
+- **`??`** is the **nullish coalescing** operator: "if the left side is `null`/`undefined`, use the
+  right side". Setting a style to `''` **removes** it, which brings back the
+  light/dark default. Python: `background if background is not None else ''`.
+- **`a ? b : c`** is the **ternary** operator. Python: `b if a else c`.
+
+### `color.ts`: readable text on any background
+
+```ts
+// Black or white, whichever is readable on the given #rrggbb background.
+export function textColorFor(background: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16))
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#000000' : '#ffffff'
+}
+```
+
+**The problem:** pick navy blue in light mode and the text stays black, so it's unreadable.
+
+| Part                          | Meaning                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `#1e3a8a`                     | Hex color: red `1e`, green `3a`, blue `8a`, each 00–ff (0–255)                                                  |
+| `.slice(i, i + 2)`            | Cut out 2 characters (Python: `s[i:i+2]`)                                                                       |
+| `parseInt(…, 16)`             | Read as **base 16** (hex). Python: `int('1e', 16)` → 30                                                         |
+| `[1, 3, 5].map(...)`          | Do it at positions 1, 3, 5 → `[r, g, b]`. Python: a list comprehension                                          |
+| `0.299*r + 0.587*g + 0.114*b` | **Perceived brightness**: human eyes are most sensitive to green and least to blue (the classic "luma" weights) |
+| `> 150 ? black : white`       | Bright background → black text, dark → white                                                                    |
+
+Results we tested:
+
+| Background       | Text  |
+| ---------------- | ----- |
+| `#ffffff` white  | black |
+| `#ffeb3b` yellow | black |
+| `#1e3a8a` navy   | white |
+| `#000000` black  | white |
+
+It's a **pure function** (same input, same output, no side effects), in its own file,
+which makes it trivial to unit-test in M5.
+
+### `Editor.module.css`: let the color show through
+
+```css
+background: transparent;
+color: inherit;
+```
+
+A `<textarea>` has its **own** background and text color (form controls don't
+inherit by default), which would **cover** the body color. `transparent` lets the
+body show through; `inherit` takes the body's text color (from `textColorFor`).
+
+### End-to-end test
+
+We clicked the **real menu items** from main and checked the page:
+
+```
+menus: Notepad | File | Edit | View | Window
+View menu: Background Color… | Reset Background | Reload | Toggle Developer Tools | Actual Size | Zoom In | Zoom Out | Toggle Full Screen
+picker after menu click: opened                        ← user-gesture trick works ✅
+after choosing #1e3a8a: body rgb(30, 58, 138), text rgb(255, 255, 255),
+                        editorBg rgba(0, 0, 0, 0) (transparent), editorText white ✅
+after Reset: body (default), text (default) ✅
+Edit menu roles intact: undo,redo,cut,copy,paste,… ✅
+```
+
+### Try it
+
+**Restart** `npm run dev` (main changed). Then **View → Background Color…**: the
+macOS color palette opens, and the background follows as you drag. Try a dark
+color: the text turns white. **View → Reset Background** goes back to the default.
+
+Combine it with the opacity slider for a tinted, see-through note.
+
+---
+
+## Step 5 — Float on Top (always on top)
+
+**The goal:** the note stays visible **above every other app**. Clicking into
+VS Code or Chrome shouldn't hide it behind them. Combined with opacity, you can
+read through it to the app underneath.
+
+Electron calls this **always on top**. It's a **window** setting, so it lives
+entirely in **main**, with no IPC or React needed.
+
+### `menu.ts`: a checkbox menu item
+
+```ts
+export const floatOnTopByDefault = true
+// ...
+{
+  label: 'Float on Top',
+  type: 'checkbox',
+  checked: floatOnTopByDefault,
+  accelerator: 'CmdOrCtrl+Shift+T',
+  click: (item, window) => window?.setAlwaysOnTop(item.checked),
+},
+{ type: 'separator' },
+```
+
+| Part                                   | Meaning                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `type: 'checkbox'`                     | A menu item with a ✓ that **toggles** each time it's clicked                                                                          |
+| `checked: floatOnTopByDefault`         | Starts ticked                                                                                                                         |
+| `accelerator: 'CmdOrCtrl+Shift+T'`     | Keyboard shortcut: **Cmd** on macOS, **Ctrl** on Windows/Linux, one string for all platforms. It's shown next to the item in the menu |
+| `click: (item, window) => ...`         | Electron flips `item.checked` **before** calling us, so `item.checked` is the **new** state                                           |
+| `window?.setAlwaysOnTop(item.checked)` | Apply it to the focused window. `?.` skips it if no window is focused                                                                 |
+
+No `instanceof BrowserWindow` check this time: `setAlwaysOnTop` exists on
+every window type, while `.webContents` (used by `sendMenuEvent`) only exists
+on browser windows.
+
+### `index.ts`: start in the same state
+
+```ts
+alwaysOnTop: floatOnTopByDefault,
+```
+
+The checkbox and the window must **agree at launch**. If the window started
+normal while the menu showed ✓, the first click would "turn off" something that
+wasn't on. **One shared constant** keeps them in sync: change it in one place.
+
+**Why on by default?** Floating is the point of this note-style app, and since
+settings aren't saved yet, you'd otherwise have to re-enable it on every launch.
+When we add saved settings, the remembered choice will replace this default.
+
+### Test
+
+```
+at launch     → window on top: true,  checkbox: true,  shortcut: CmdOrCtrl+Shift+T
+after click 1 → window on top: false, checkbox: false
+after click 2 → window on top: true,  checkbox: true
+```
+
+### Try it
+
+Restart `npm run dev`, then click into another app: the note stays in front.
+Drag the opacity slider down to see that app through it. **Cmd+Shift+T** (or
+View → Float on Top) toggles it. (The shortcut works while Notepad is the active
+app.)
+
+> **Limitation: full-screen apps.** On macOS, a full-screen app (green
+> button) gets its own **Space** (a separate desktop), and a normal
+> always-on-top window doesn't follow it there. Step 6 solves this.
+
+> **Later change:** Step 6 replaces `floatOnTopByDefault` with a `settings`
+> object that holds all the window settings.
+
+---
+
+## Step 6 — Floating over full-screen apps (macOS)
+
+### The problem, and what we found by testing
+
+Make Chrome or VS Code full screen and the note disappears, because it's on a
+different Space. Electron's API for this is:
+
+```ts
+window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+```
+
+We prototyped it in a scratch app first (the Step 0 habit) and checked the Dock:
+
+| Setting                                             | Dock icon              | Floats over full-screen apps?                                                  |
+| --------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| Normal                                              | ✅                     | ❌                                                                             |
+| `visibleOnFullScreen: true`                         | ❌ **hidden** while on | ✅                                                                             |
+| `+ skipTransformProcessType: true` (keeps the Dock) | ✅                     | ⚠️ Probably not: Electron's source notes that macOS 10.14+ stopped allowing it |
+
+**Why the Dock icon disappears:** since macOS 10.14, only **background helper
+apps** (macOS calls them "UI element" or "accessory" apps) may float over other apps'
+full-screen spaces. Electron temporarily turns our app into one. Helper apps
+have **no Dock icon and no menu bar**, so **our View menu disappears** while
+this mode is on.
+
+That's a real **trade-off**, so the user chose the design:
+
+1. **"Show Over Full-Screen Apps" is a toggle, off by default.** The app starts
+   as a normal Mac app; turn this on when needed, and turning it off restores
+   the Dock icon and menu bar.
+2. **A right-click menu inside the note** with the same items, so settings
+   stay reachable when the menu bar is gone. (It also gives the text area
+   Cut/Copy/Paste on right-click, which Electron doesn't provide by itself.)
+
+### One list of items, two menus
+
+The View items now appear in **two** places: the menu bar and the right-click
+menu. Writing them twice would let them drift apart (the **stale copy** problem
+from Lesson 4, in a new place). So **one function builds the list**, and both menus
+use it:
+
+```ts
+function viewItems(): MenuItemConstructorOptions[] {
+  return [
+    { label: 'Float on Top', type: 'checkbox', checked: settings.floatOnTop, ... },
+    ...(isMac ? [{ label: 'Show Over Full-Screen Apps', ..., enabled: settings.floatOnTop }] : []),
+    { type: 'separator' },
+    { label: 'Background Color…', ... },
+    { label: 'Reset Background', ... },
+  ]
+}
+
+// Menu bar:      submenu: [...viewItems(), ...reload, zoom, etc.]
+// Right-click:   [cut, copy, paste, selectAll, separator, ...viewItems()]
+```
+
+### One place for the settings
+
+```ts
+export const settings = { floatOnTop: true, overFullScreen: false }
+```
+
+This replaces `floatOnTopByDefault`. It's the **single source of truth** for
+the window settings in main (Lesson 4's idea, now in the main process). The
+check marks are built **from** it (`checked: settings.floatOnTop`), and
+`index.ts` reads it for the starting state: `alwaysOnTop: settings.floatOnTop`.
+
+**Keeping check marks right:** each menu is built from `settings` at the moment
+it's created. So after every change we call `setAppMenu()` to **rebuild** the menu
+bar. The right-click menu is built **fresh on every right-click**, so it's always current.
+Rebuilding a menu takes microseconds, which is the standard approach.
+
+### The two toggles
+
+```ts
+function setFloatOnTop(window: BrowserWindow, on: boolean) {
+  settings.floatOnTop = on
+  window.setAlwaysOnTop(on)
+  if (!on && settings.overFullScreen) setOverFullScreen(window, false)
+  else setAppMenu()
+}
+
+// macOS only lets a window float over other apps' full-screen spaces if the app hides its
+// Dock icon and menu bar while this is on. The right-click menu keeps the settings reachable.
+function setOverFullScreen(window: BrowserWindow, on: boolean) {
+  settings.overFullScreen = on
+  window.setAlwaysOnTop(settings.floatOnTop, on ? 'screen-saver' : 'floating')
+  window.setVisibleOnAllWorkspaces(on, { visibleOnFullScreen: on })
+  setAppMenu()
+}
+```
+
+| Rule                                                  | Why                                                                                                                                                                               |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Over full-screen" needs "Float on Top"               | Floating over full-screen apps only makes sense when floating. The item is **disabled** (`enabled: settings.floatOnTop`) when Float is off                                        |
+| Turning Float **off** also turns full-screen mode off | Otherwise the app would stay a Dock-less helper app for no reason                                                                                                                 |
+| Window **level** `'screen-saver'` while on            | Windows are layered by level. `'floating'` (the default for always-on-top) is above normal windows; full-screen apps often need a higher level. Only raised while this mode is on |
+| `setVisibleOnAllWorkspaces(on, …)`                    | `visibleOnAllWorkspaces` = follow you to **every** Space; `visibleOnFullScreen` = including full-screen ones                                                                      |
+| Only on macOS (`isMac ? [...] : []`)                  | `visibleOnFullScreen` is a macOS concept; the item doesn't appear elsewhere                                                                                                       |
+
+**The comment above `setOverFullScreen`** explains _why_ the code is shaped this way.
+This is the kind of comment worth writing: a future contributor would
+otherwise be confused by the Dock icon vanishing, or "fix" it by removing the
+right-click menu.
+
+**`onWindow(action)`**: all click handlers need "if the window is a real
+`BrowserWindow`, do this". `onWindow` wraps that check once and returns a click
+handler: a function that **returns a function**. Python: like a decorator.
+
+**`!settings.floatOnTop`** instead of `item.checked`: we flip **our** state, because
+that's the source of truth, not the menu item's.
+
+### The right-click menu
+
+```ts
+export function showContextMenu(window: BrowserWindow) {
+  Menu.buildFromTemplate([
+    { role: 'cut' },
+    { role: 'copy' },
+    { role: 'paste' },
+    { role: 'selectAll' },
+    { type: 'separator' },
+    ...viewItems(),
+  ]).popup({ window })
+}
+```
+
+```ts
+// index.ts
+win.webContents.on('context-menu', () => showContextMenu(win))
+```
+
+`'context-menu'` is the page's **right-click** event (or Ctrl+click on a Mac
+trackpad). Main listens to it **directly** on the window's `webContents`, with no IPC
+or preload needed. `.popup({ window })` shows the menu at the mouse position.
+
+### Test
+
+```
+right-click handler registered: 1
+1 launch               → onTop=true  allSpaces=false dock=true  | ✓float ✓overFS=false
+2 over full-screen ON  → onTop=true  allSpaces=true  dock=false | ✓float ✓overFS=true
+3 over full-screen OFF → onTop=true  allSpaces=false dock=true  | ✓float ✓overFS=false
+4 ON, then float OFF   → onTop=false allSpaces=false dock=true  | overFS off + disabled
+5 float ON again       → onTop=true  allSpaces=false dock=true  | overFS enabled again
+```
+
+**Not tested automatically:** floating over a _real_ full-screen app, which
+needs a full-screen app on screen, so it has to be checked **by hand** (below).
+
+### Try it
+
+1. Restart `npm run dev`.
+2. Right-click in the note → **Show Over Full-Screen Apps**. The Dock icon and
+   menu bar disappear (expected).
+3. Make Chrome or VS Code full screen (green button): the note floats on top.
+4. Right-click in the note → untick it to get the Dock icon and menu bar back.
+
+---
+
+**Next step:** wrap up Lesson 5: fix the slider overlapping long first lines,
+update `CLAUDE.md`, commit and open the PR.
