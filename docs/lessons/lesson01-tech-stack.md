@@ -39,10 +39,10 @@ the TypeScript compiler checks them and turns them into plain JS.
 
 ```ts
 function wordCount(text: string): number {
-  return text.split(/\s+/).filter(Boolean).length;
+  return text.split(/\s+/).filter(Boolean).length
 }
 
-wordCount(42); // ❌ error before you even run the code
+wordCount(42) // ❌ error before you even run the code
 ```
 
 **Python comparison:** like Python type hints
@@ -55,10 +55,10 @@ most large JS projects are written in TypeScript.
 
 **Alternatives**
 
-| Option | Notes |
-|---|---|
-| Plain JavaScript | Faster to start; bugs only show up at runtime |
-| JSDoc type comments in JS | Used by a few projects; rare |
+| Option                    | Notes                                         |
+| ------------------------- | --------------------------------------------- |
+| Plain JavaScript          | Faster to start; bugs only show up at runtime |
+| JSDoc type comments in JS | Used by a few projects; rare                  |
 
 ---
 
@@ -69,12 +69,12 @@ most large JS projects are written in TypeScript.
 
 **Runtime vs language.** A language (JS/TS) only gives you variables,
 functions, loops and so on. It has **no built-in way to touch the disk**.
-Abilities like that come from *where the code runs*:
+Abilities like that come from _where the code runs_:
 
-| Runs in | Provides |
-|---|---|
+| Runs in          | Provides                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------- |
 | Chrome (browser) | Buttons, text boxes, the page. **No** free file access, so websites can't touch your disk |
-| Node.js | Files, network, starting programs, the OS |
+| Node.js          | Files, network, starting programs, the OS                                                 |
 
 In Python you never notice this, because `open()` is provided by the `python`
 program, and Python code almost always runs there. JavaScript has two common
@@ -87,19 +87,19 @@ await writeFile('notes.txt', 'hello')
 
 **Node is not a compiler or a test tool.** It runs real production software:
 servers (Netflix, PayPal), developer tools (npm and Vite are Node programs) and,
-through Electron, desktop apps like ours. (The *compiler* in our stack is
+through Electron, desktop apps like ours. (The _compiler_ in our stack is
 TypeScript's `tsc`, which turns `.ts` into `.js`.)
 
 **How it fits our notepad (the "server" analogy).** In a web app, clicking
 Save sends a POST request to a server, which writes the file. Our notepad has
-the same shape, but the "server" lives *inside the app on your own computer*:
+the same shape, but the "server" lives _inside the app on your own computer_:
 
-| Web app | Our notepad |
-|---|---|
-| Web page in the browser | Renderer (UI) |
-| POST request | IPC message |
-| Server (run by Node or Python) | Main process (run by Node) |
-| Saves to the server's disk | Saves to **your** disk, works offline |
+| Web app                        | Our notepad                           |
+| ------------------------------ | ------------------------------------- |
+| Web page in the browser        | Renderer (UI)                         |
+| POST request                   | IPC message                           |
+| Server (run by Node or Python) | Main process (run by Node)            |
+| Saves to the server's disk     | Saves to **your** disk, works offline |
 
 Try it:
 
@@ -111,21 +111,21 @@ node -e "console.log('Hello from Node', 2 + 3)"
 
 **npm** installs libraries ("packages") and runs project scripts.
 
-| Python | Node |
-|---|---|
-| `pip install x` | `npm install x` |
-| `requirements.txt` / `pyproject.toml` | `package.json` |
-| `poetry.lock` | `package-lock.json` |
-| `venv/` | `node_modules/` (created per project automatically) |
-| `make test` | `npm run test` |
+| Python                                | Node                                                |
+| ------------------------------------- | --------------------------------------------------- |
+| `pip install x`                       | `npm install x`                                     |
+| `requirements.txt` / `pyproject.toml` | `package.json`                                      |
+| `poetry.lock`                         | `package-lock.json`                                 |
+| `venv/`                               | `node_modules/` (created per project automatically) |
+| `make test`                           | `npm run test`                                      |
 
 **Alternatives**
 
-| Option | Notes |
-|---|---|
+| Option   | Notes                                            |
+| -------- | ------------------------------------------------ |
 | **pnpm** | Faster, uses less disk; popular in big monorepos |
-| **Yarn** | Older alternative to npm |
-| **Bun** | Newer, very fast all-in-one tool |
+| **Yarn** | Older alternative to npm                         |
+| **Bun**  | Newer, very fast all-in-one tool                 |
 
 **Our choice: npm.** It comes with Node, so every contributor already has it.
 That makes it the safest default for an open-source project.
@@ -137,12 +137,12 @@ That makes it the safest default for an open-source project.
 Building a UI by hand means telling the page, step by step, "find this element
 and change its text". That gets messy fast.
 
-With **React**, you describe *what the UI should look like* for the current
+With **React**, you describe _what the UI should look like_ for the current
 data. When the data changes, React updates the screen for you.
 
 ```tsx
 function StatusBar({ text }: { text: string }) {
-  return <div>{text.length} characters</div>;
+  return <div>{text.length} characters</div>
 }
 ```
 
@@ -166,11 +166,11 @@ of libraries.
 
 **Alternatives**
 
-| Option | Notes |
-|---|---|
-| **Vue** | Gentler learning curve; popular in Asia and Europe |
-| **Svelte** | Less code; compiles away at build time |
-| **Solid** | React-like syntax, very fast |
+| Option      | Notes                                              |
+| ----------- | -------------------------------------------------- |
+| **Vue**     | Gentler learning curve; popular in Asia and Europe |
+| **Svelte**  | Less code; compiles away at build time             |
+| **Solid**   | React-like syntax, very fast                       |
 | **Angular** | Large full framework; mostly used in big companies |
 
 ---
@@ -188,11 +188,11 @@ Browsers can't run TypeScript or JSX directly. A **build tool**:
 
 **Alternatives**
 
-| Option | Notes |
-|---|---|
-| **Webpack** | The previous standard; slower, more configuration |
-| **esbuild / Rollup** | Lower-level tools (Vite uses both internally) |
-| **Parcel, Turbopack** | Other bundlers; less common |
+| Option                | Notes                                             |
+| --------------------- | ------------------------------------------------- |
+| **Webpack**           | The previous standard; slower, more configuration |
+| **esbuild / Rollup**  | Lower-level tools (Vite uses both internally)     |
+| **Parcel, Turbopack** | Other bundlers; less common                       |
 
 ---
 
@@ -210,11 +210,11 @@ the Claude desktop app**.
 An Electron app is split into separate parts that **cannot** access each
 other directly.
 
-| Part | Runs in | Can do | Our folder |
-|---|---|---|---|
-| **Main process** | Node.js | Create windows and menus, read and write files | `src/main/` |
-| **Renderer process** | Chromium (a web page) | Show the UI (React) | `src/renderer/` |
-| **Preload script** | Between the two | Exposes a small, safe set of functions to the UI | `src/preload/` |
+| Part                 | Runs in               | Can do                                           | Our folder      |
+| -------------------- | --------------------- | ------------------------------------------------ | --------------- |
+| **Main process**     | Node.js               | Create windows and menus, read and write files   | `src/main/`     |
+| **Renderer process** | Chromium (a web page) | Show the UI (React)                              | `src/renderer/` |
+| **Preload script**   | Between the two       | Exposes a small, safe set of functions to the UI | `src/preload/`  |
 
 They talk using **IPC** (inter-process communication), which means sending
 messages back and forth.
@@ -223,7 +223,7 @@ messages back and forth.
 
 The UI displays content. If the UI could also delete files, then any bug, or any
 malicious text it happened to display, could delete files too. So the UI
-**can't** touch the file system. It can only *ask* the main process, through
+**can't** touch the file system. It can only _ask_ the main process, through
 the preload bridge, to do one of a few specific things like "open file" or
 "save file". VS Code and Slack use the same design, and we'll build it in M3.
 
@@ -232,11 +232,11 @@ is a frontend that can only call a handful of endpoints you defined.
 
 **Alternatives**
 
-| Option | Notes |
-|---|---|
-| **Tauri** | Rust backend; uses the OS's own web view. Much smaller apps (~5 MB vs 100+ MB), but you'd need to learn Rust |
-| **Native toolkits** | Swift (Mac only), C#/WPF (Windows only), Qt (C++/Python, cross-platform) |
-| **Flutter** | Dart language, own UI system |
+| Option              | Notes                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Tauri**           | Rust backend; uses the OS's own web view. Much smaller apps (~5 MB vs 100+ MB), but you'd need to learn Rust |
+| **Native toolkits** | Swift (Mac only), C#/WPF (Windows only), Qt (C++/Python, cross-platform)                                     |
+| **Flutter**         | Dart language, own UI system                                                                                 |
 
 **Our choice: Electron.** It's all TypeScript, the most proven option, and has
 the largest community.
@@ -251,21 +251,21 @@ you, with the main/preload/renderer folders already set up correctly.
 
 **Alternatives**
 
-| Option | Notes |
-|---|---|
-| **Electron Forge** | Official Electron tooling; great at packaging, more setup for React |
-| electron-react-boilerplate | Heavier and older |
-| By hand | Good for learning, slow and error-prone |
+| Option                     | Notes                                                               |
+| -------------------------- | ------------------------------------------------------------------- |
+| **Electron Forge**         | Official Electron tooling; great at packaging, more setup for React |
+| electron-react-boilerplate | Heavier and older                                                   |
+| By hand                    | Good for learning, slow and error-prone                             |
 
 ---
 
 ## 7. Code-quality tools (M1)
 
-| Tool | What it does | Python equivalent |
-|---|---|---|
-| **ESLint** | Finds bugs and bad patterns (a "linter") | ruff / flake8 / pylint |
-| **Prettier** | Formats code automatically so all code looks the same | black |
-| **tsc** (TypeScript compiler) | Checks types | mypy |
+| Tool                          | What it does                                          | Python equivalent      |
+| ----------------------------- | ----------------------------------------------------- | ---------------------- |
+| **ESLint**                    | Finds bugs and bad patterns (a "linter")              | ruff / flake8 / pylint |
+| **Prettier**                  | Formats code automatically so all code looks the same | black                  |
+| **tsc** (TypeScript compiler) | Checks types                                          | mypy                   |
 
 **Why this matters for open source:** with thousands of contributors, nobody
 should spend review time on formatting. These tools enforce the rules
@@ -278,11 +278,11 @@ formatting together. ESLint + Prettier is still the most common setup.
 
 ## 8. Testing (M5)
 
-| Tool | What it does | Alternative |
-|---|---|---|
-| **Vitest** | Runs tests; works natively with Vite (like pytest) | Jest (older standard) |
-| **React Testing Library** | Tests components the way a user would use them ("type in the box, check that the count updates") | Enzyme (outdated) |
-| **Playwright** (later) | End-to-end tests that drive the real app | Cypress, WebdriverIO |
+| Tool                      | What it does                                                                                     | Alternative           |
+| ------------------------- | ------------------------------------------------------------------------------------------------ | --------------------- |
+| **Vitest**                | Runs tests; works natively with Vite (like pytest)                                               | Jest (older standard) |
+| **React Testing Library** | Tests components the way a user would use them ("type in the box, check that the count updates") | Enzyme (outdated)     |
+| **Playwright** (later)    | End-to-end tests that drive the real app                                                         | Cypress, WebdriverIO  |
 
 ---
 
@@ -300,13 +300,13 @@ The standard open-source workflow:
 **Commit messages** follow
 [Conventional Commits](https://www.conventionalcommits.org/):
 
-| Prefix | Use for | Example |
-|---|---|---|
-| `feat:` | New feature | `feat: add status bar` |
-| `fix:` | Bug fix | `fix: crash on empty file` |
-| `chore:` | Tooling, setup | `chore: add eslint` |
-| `docs:` | Documentation | `docs: update readme` |
-| `test:` | Tests | `test: add word count tests` |
+| Prefix      | Use for                          | Example                              |
+| ----------- | -------------------------------- | ------------------------------------ |
+| `feat:`     | New feature                      | `feat: add status bar`               |
+| `fix:`      | Bug fix                          | `fix: crash on empty file`           |
+| `chore:`    | Tooling, setup                   | `chore: add eslint`                  |
+| `docs:`     | Documentation                    | `docs: update readme`                |
+| `test:`     | Tests                            | `test: add word count tests`         |
 | `refactor:` | Code change, no behaviour change | `refactor: extract useDocument hook` |
 
 Tools can generate changelogs and version numbers automatically from these
@@ -316,17 +316,17 @@ prefixes.
 
 ## Summary
 
-| Layer | Our choice | Main alternatives |
-|---|---|---|
-| Language | TypeScript | JavaScript |
-| Runtime and packages | Node + npm | pnpm, Yarn, Bun |
-| UI | React | Vue, Svelte, Angular |
-| Build | Vite | Webpack |
-| Desktop | Electron | Tauri, Flutter, native |
-| Template | electron-vite | Electron Forge |
-| Code quality | ESLint + Prettier + tsc | Biome |
-| Tests | Vitest + React Testing Library + Playwright | Jest, Cypress |
-| CI | GitHub Actions | GitLab CI, CircleCI |
+| Layer                | Our choice                                  | Main alternatives      |
+| -------------------- | ------------------------------------------- | ---------------------- |
+| Language             | TypeScript                                  | JavaScript             |
+| Runtime and packages | Node + npm                                  | pnpm, Yarn, Bun        |
+| UI                   | React                                       | Vue, Svelte, Angular   |
+| Build                | Vite                                        | Webpack                |
+| Desktop              | Electron                                    | Tauri, Flutter, native |
+| Template             | electron-vite                               | Electron Forge         |
+| Code quality         | ESLint + Prettier + tsc                     | Biome                  |
+| Tests                | Vitest + React Testing Library + Playwright | Jest, Cypress          |
+| CI                   | GitHub Actions                              | GitLab CI, CircleCI    |
 
 ---
 
