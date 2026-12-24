@@ -798,15 +798,24 @@ Open one on GitHub (you're the reviewer for now):
 5. **Create pull request**, then review the **Files changed** tab yourself.
 6. **Merge:** click the arrow next to the merge button → **Squash and merge** →
    confirm.
-7. **Delete the branch** (GitHub offers a button). The work now lives on `main`.
+7. **Keep the branch.** GitHub offers a "Delete branch" button. **This project
+   keeps every branch** as a record of each milestone, so don't click it.
 
 Then update your local copy:
 
 ```bash
 git checkout main
 git pull
-git branch -d chore/scaffold
 ```
+
+> **Deleting vs keeping branches.** Many teams delete merged branches to keep
+> the branch list short, since the work is already in `main`. This project keeps
+> them all, so each milestone's branch stays browsable. Both are fine; pick
+> one and stay consistent. In **Settings → General**, keep **"Automatically delete
+> head branches"** turned **off**.
+>
+> If a branch is deleted only **locally**, you can restore it from GitHub:
+> `git branch --track chore/scaffold origin/chore/scaffold`.
 
 > **Tip:** in the repo's **Settings → General → Pull Requests**, you can allow
 > **only** "squash merging". Many open-source projects do this so nobody merges a
