@@ -17,8 +17,9 @@ branch, merged through a pull request, and must pass lint, type-check and tests.
 
 - [x] `.gitignore`
 - [x] Strict TypeScript + `typecheck` script
-- [ ] ESLint + Prettier with `lint` and `format` scripts
-- [ ] `CLAUDE.md` and an updated `README.md`
+- [x] ESLint + Prettier with `lint` and `format` scripts
+- [x] `CLAUDE.md` and an updated `README.md`
+- [x] MIT `LICENSE` file and `engines` field
 
 ### M2 — Basic editor UI
 

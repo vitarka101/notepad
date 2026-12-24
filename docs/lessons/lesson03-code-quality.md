@@ -415,5 +415,103 @@ We take the strictest (ESLint's), minus Node 20, which reached
 
 ---
 
-**Next step:** add a `LICENSE` file. `package.json` says MIT, but open
-source needs the actual license text in the repo.
+## Step 6 — `LICENSE`: what makes it legally open source
+
+### Why a file is needed
+
+By default, **code with no license is "all rights reserved"**: others may
+_look_ at it on GitHub, but legally can't copy, change or reuse it. Public code
+isn't automatically open source. A license is the **permission**.
+
+`"license": "MIT"` in `package.json` is only a **label** that tools read. The
+legal permission is the full text in a `LICENSE` file at the repo root.
+GitHub detects it and shows **"MIT license"** in the repo sidebar.
+
+### The MIT license in plain English
+
+`LICENSE` contains the standard MIT text, word for word (never edit the
+wording). It has three parts:
+
+| Part                                   | Says                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Copyright (c) 2026 Ayush Kumar`       | Who owns the code. The **only** line you fill in                                      |
+| "Permission is hereby granted…"        | Anyone may use, copy, change, merge, publish, distribute, sublicense and **sell** it… |
+| "…subject to the following conditions" | …**as long as** they keep this copyright and license notice                           |
+| "THE SOFTWARE IS PROVIDED AS IS…"      | **No warranty**: if it breaks or loses someone's notes, you're not liable             |
+
+That warranty disclaimer protects **you**. It's why even hobby projects
+should have a license.
+
+### Choosing a license (summary)
+
+| License        | In one line                                                      | Used by                        |
+| -------------- | ---------------------------------------------------------------- | ------------------------------ |
+| **MIT**        | Do anything, keep the notice                                     | React, Electron, VS Code, Vite |
+| **Apache-2.0** | Like MIT + explicit patent protection                            | TypeScript, Kubernetes         |
+| **GPL-3.0**    | Changes you distribute must **also** be open source ("copyleft") | Linux (GPL-2.0), WordPress     |
+
+Short, permissive and well understood, MIT is the most popular choice on
+GitHub, and it matches everything our project is built on. Help choosing:
+[choosealicense.com](https://choosealicense.com) (made by GitHub).
+
+> **Contributions:** with MIT, contributors' code is licensed under the same
+> terms when they open a PR ("inbound = outbound"). Big companies sometimes
+> add a CLA (Contributor License Agreement); small projects don't need one.
+
+---
+
+## Step 7 — Wrap-up
+
+### The quality gate
+
+Every change must now pass four checks:
+
+```bash
+npm run typecheck     # types are correct
+npm run lint          # no likely bugs or bad patterns
+npm run format:check  # consistent formatting
+npm run build         # it actually builds
+```
+
+Right now **you** run them. In M6, GitHub Actions will run them on every
+pull request automatically.
+
+### Commit, push, PR
+
+```bash
+git add -A
+git commit -m "chore: add eslint, prettier, CLAUDE.md, README and license"
+git push -u origin chore/lint-format
+```
+
+`-u` links the local branch to GitHub's (the **upstream**), so later a plain
+`git push` / `git pull` works. That's the step we were missing on `main` in
+Lesson 2.
+
+Then on GitHub: **Compare & pull request** → title
+`chore: add code quality tooling and project docs` → **Squash and merge** (click
+the ▾ next to the green button) → delete the branch. Locally:
+
+```bash
+git checkout main && git pull && git branch -d chore/lint-format
+```
+
+> If `git branch -d` refuses with "not fully merged", that's expected after a
+> **squash** merge: `main` has one _new_ combined commit, not your
+> branch's original commits, so git can't tell they're the same work. Since
+> GitHub shows the PR as merged, use `git branch -D` (capital D = force).
+
+### What you learned in Lesson 3
+
+- Peer dependencies, and pinning a version (`~`) when the ecosystem lags
+- ESLint: flat config, recommended rule sets, which files it checks, `--fix`
+- `==` vs `===`
+- Prettier: exact versions, minimal config, `format` vs `format:check`
+- ESLint vs Prettier responsibilities
+- `CLAUDE.md` (shared) vs `CLAUDE.local.md` (personal)
+- What a README should answer; `engines` and Node LTS versions
+- Why a LICENSE file is legally required; MIT vs Apache vs GPL
+
+---
+
+**Next lesson:** Lesson 4 (M2) — React: our first components and the editor.
