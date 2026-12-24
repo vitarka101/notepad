@@ -1,0 +1,55 @@
+# Roadmap
+
+A cross-platform desktop notepad built with **Electron + React + TypeScript**.
+
+The project is built in small milestones. Each milestone is developed on its own
+branch, merged through a pull request, and must pass lint, type-check and tests.
+
+## Milestones
+
+### M0 — Scaffold
+- [x] Set up Electron + electron-vite + TypeScript by hand, one file at a time
+- [x] Understand the main / preload / renderer process model
+- [x] App launches with `npm run dev`
+
+### M1 — Project hygiene
+- [x] `.gitignore`
+- [x] Strict TypeScript + `typecheck` script
+- [ ] ESLint + Prettier with `lint` and `format` scripts
+- [ ] `CLAUDE.md` and an updated `README.md`
+
+### M2 — Basic editor UI
+- [ ] Add React; split tsconfig for main vs renderer
+- [ ] `App`, `Editor` and `StatusBar` components
+- [ ] Controlled text area with React state
+- [ ] Line and character count in the status bar
+
+### M3 — Open and save files
+- [ ] Native open/save dialogs in the main process
+- [ ] Typed, minimal API exposed through the preload script (`contextBridge`)
+- [ ] Secure defaults: `contextIsolation`, no `nodeIntegration`, sandbox
+
+### M4 — Real notepad behaviour
+- [ ] Unsaved-changes indicator in the window title
+- [ ] Prompt before discarding unsaved changes
+- [ ] Native File menu with keyboard shortcuts (New / Open / Save / Save As)
+- [ ] Document logic extracted into a `useDocument` hook
+
+### M5 — Testing
+- [ ] Vitest + React Testing Library
+- [ ] Unit tests for pure logic and components
+- [ ] `npm test` script
+
+### M6 — Continuous integration
+- [ ] GitHub Actions workflow running lint, type-check and tests on every push and PR
+
+## Future ideas
+- Packaged installers (electron-builder): `.dmg`, `.exe`, `.AppImage`
+- Dark mode
+- Autosave
+- Recent files
+- Tabs
+- Find and replace
+- Markdown preview
+- Persistent settings
+- End-to-end tests with Playwright
