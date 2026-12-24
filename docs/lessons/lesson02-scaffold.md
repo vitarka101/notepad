@@ -567,5 +567,129 @@ a `tsconfig.json`.
 
 ---
 
-**Next step:** `tsconfig.json`, which turns on TypeScript's type checking (in
-strict mode), and an `npm run typecheck` script.
+## Step 7 — Type checking: `tsconfig.json` and `npm run typecheck`
+
+Vite strips types without checking them (Step 6). Now we add the **checker**.
+
+### 7.1 Type definitions for Node: `@types/node`
+
+```bash
+npm install --save-dev @types/node@24
+```
+
+TypeScript only knows what's in the language itself. It doesn't know what
+`process`, `__dirname` or `node:path` are. **Type definition packages** describe
+other code's types. The `@types/...` packages are a huge community collection
+(**DefinitelyTyped**). Python equivalent: stub packages like `types-requests`.
+
+**Why `@24` and not the latest?** The types should match the Node that **runs**
+our code. That's the Node **inside Electron**, not the one on your computer:
+
+| Node | Version | Runs |
+|---|---|---|
+| Your system (`node -v`) | 26 | npm, Vite, tsc (development tools) |
+| Inside Electron 45 | **24** | **Our app's main process** |
+
+We checked with
+`ELECTRON_RUN_AS_NODE=1 npx electron -e "console.log(process.versions.node)"`.
+Matching versions means TypeScript stops you from using a Node 26 feature that
+Electron's Node 24 doesn't have.
+
+(Electron ships its own types inside the `electron` package, so it needs no
+`@types/electron`.)
+
+### 7.2 `tsconfig.json`
+
+```json
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/main", "electron.vite.config.ts"]
+}
+```
+
+`tsconfig.json` tells TypeScript **which files** to check and **how strictly**.
+Every TS project has one. Python equivalent: the `[tool.mypy]` section in
+`pyproject.toml`.
+
+| Option | Meaning |
+|---|---|
+| `"target": "esnext"` | Assume the newest JavaScript features are available (Electron's Chromium and Node are modern) |
+| `"module": "esnext"` | We write modern `import`/`export` |
+| `"moduleResolution": "bundler"` | Find imported files **the way Vite does**. Use this whenever a bundler builds your code |
+| `"types": ["node"]` | Load the Node types from 7.1. (TypeScript 6+ loads **no** `@types` automatically; you list what you need) |
+| **`"strict": true`** | Turn on **all** the strict checks. Most important line (below) |
+| `"noEmit": true` | **Only check**, don't write `.js` files. Vite does the building; `tsc` only checks |
+| `"isolatedModules": true` | Warn about TS features that a fast file-by-file tool like Vite can't handle. Vite's docs recommend it |
+| `"skipLibCheck": true` | Don't type-check the libraries inside `node_modules/`. Faster, and their bugs aren't ours to fix |
+| `"include": [...]` | Which files to check: the main process and our Vite config |
+
+**`strict: true`, the most important line.** Among other checks, it turns on:
+
+- **`strictNullChecks`**: a value that might be `undefined` must be handled before
+  use. This catches the most common JS bug (Python's equivalent:
+  `'NoneType' object has no attribute ...`).
+- **`noImplicitAny`**: every value needs a known type. TypeScript won't silently
+  give up.
+
+For example, our code already handles this correctly:
+
+```ts
+const devServerUrl = process.env.ELECTRON_RENDERER_URL // type: string | undefined
+if (devServerUrl) win.loadURL(devServerUrl)            // inside the if: string ✅
+```
+
+If you wrote `win.loadURL(devServerUrl)` **without** the `if`, strict mode would
+report that it might be `undefined`. New projects should always start strict,
+because turning it on later means fixing hundreds of errors.
+
+**Why `include` lists only `src/main/`:** the renderer has no TypeScript yet.
+When it does (M2), it will need **different** settings: browser types (`document`,
+`window`) instead of Node types, because the page can't use Node. That's
+when we'll split into two configs, the electron-vite standard.
+
+### 7.3 The `typecheck` script
+
+```json
+"typecheck": "tsc"
+```
+
+`tsc` finds `tsconfig.json` automatically. Run it:
+
+```bash
+npm run typecheck
+```
+
+- **No output = no errors.** (Unix tradition: silence means success.)
+- With an error, for example `const width: number = 'wide'`, you'll see:
+
+  ```
+  src/main/_demo.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
+  ```
+
+  That's `file(line,column)`, an error code, and the message.
+
+| Command | Checks types? | Builds? | Speed |
+|---|---|---|---|
+| `npm run dev` / `build` (Vite) | ❌ | ✅ | Very fast |
+| `npm run typecheck` (tsc) | ✅ | ❌ | Slower (reads everything) |
+
+Your editor (VS Code) also runs the checker **live** and underlines errors as you
+type. `npm run typecheck` is the same check for the terminal, and later for
+**CI**, where a type error will block a pull request (M6).
+
+> **TypeScript 7:** we're on TS 7, which is a rewrite of the compiler in Go,
+> about 10× faster than older versions. Same language and config, just faster.
+
+---
+
+**Next step:** wrap up Lesson 2: commit our work with a proper message and
+review the whole project structure.

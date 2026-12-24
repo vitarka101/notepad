@@ -8,9 +8,11 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "start": "electron-vite preview"
+    "start": "electron-vite preview",
+    "typecheck": "tsc"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "electron": "^45.8.2",
     "electron-vite": "^6.0.0",
     "typescript": "^7.1.2",
