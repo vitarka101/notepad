@@ -8,17 +8,18 @@ branch, merged through a pull request, and must pass lint, type-check and tests.
 ## Milestones
 
 ### M0 — Scaffold
-- [ ] Set up electron-vite + React + TypeScript by hand, one file at a time
-- [ ] Understand the main / preload / renderer process model
-- [ ] App launches with `npm run dev`
+- [x] Set up Electron + electron-vite + TypeScript by hand, one file at a time
+- [x] Understand the main / preload / renderer process model
+- [x] App launches with `npm run dev`
 
 ### M1 — Project hygiene
-- [ ] `.gitignore`
-- [ ] Strict TypeScript, ESLint, Prettier
-- [ ] `typecheck`, `lint`, `format` npm scripts
+- [x] `.gitignore`
+- [x] Strict TypeScript + `typecheck` script
+- [ ] ESLint + Prettier with `lint` and `format` scripts
 - [ ] `CLAUDE.md` and an updated `README.md`
 
 ### M2 — Basic editor UI
+- [ ] Add React; split tsconfig for main vs renderer
 - [ ] `App`, `Editor` and `StatusBar` components
 - [ ] Controlled text area with React state
 - [ ] Line and character count in the status bar
