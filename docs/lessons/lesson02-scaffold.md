@@ -181,9 +181,28 @@ This file is the **main process** (Lesson 1): the Node side, our "server".
 - You can't create windows until Electron has finished starting up.
   `app.whenReady()` returns a **Promise**: an object meaning "a result that
   will arrive later".
-- `.then(fn)` means "when it's ready, run `fn`".
-- `() => { ... }` is an **arrow function**, a function without a name.
+- `.then(fn)` means "when it's ready, run `fn`", where `fn` is any function you
+  pass in.
+- In our code, **`fn` is the whole `() => { ... }` block**. It's an
+  **arrow function**, a function written inline without a name.
   Python: `lambda`, but it can have many lines.
+- These two versions are identical:
+
+  ```js
+  // Named function, passed by name
+  function createWindow() {
+    const win = new BrowserWindow({ width: 800, height: 600 })
+  }
+  app.whenReady().then(createWindow)   // no () — pass the function, don't call it
+
+  // Inline arrow function (what we wrote)
+  app.whenReady().then(() => {
+    const win = new BrowserWindow({ width: 800, height: 600 })
+  })
+  ```
+
+  Passing a function for someone else to call later is called a
+  **callback**. Python: `button.on_click(save)`.
 - Python comparison: roughly `await app.when_ready()` and then the body.
   (JS also has `async`/`await`, which we'll use later.)
 
@@ -250,4 +269,303 @@ locked down in a sandbox, and only the main process has full access.
 
 ---
 
-**Next step:** replace the data URL with a real `index.html` page.
+## Step 5 — A real HTML page for the renderer
+
+### `src/renderer/index.html`
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'" />
+    <title>Notepad</title>
+  </head>
+  <body>
+    <h1>Hello from Notepad</h1>
+  </body>
+</html>
+```
+
+**HTML** describes a page's structure using **tags**: `<tag>content</tag>`.
+Tags nest inside each other like folders.
+
+| Line | Meaning |
+|---|---|
+| `<!doctype html>` | "This is modern HTML5." Without it, browsers fall back to an old compatibility mode |
+| `<html lang="en">` | The root of the page. `lang` helps screen readers and spell-checkers (accessibility) |
+| `<head>` | Information **about** the page. Not shown on screen |
+| `<meta charset="UTF-8" />` | Text encoding, so any language and emoji display correctly |
+| `<meta http-equiv="Content-Security-Policy" ...>` | **Security** (see below) |
+| `<title>Notepad</title>` | The window title |
+| `<body>` | What is actually **shown** |
+| `<h1>...</h1>` | A level-1 heading (big bold text) |
+
+The `/>` in `<meta ... />` marks a tag with no content and no closing tag.
+
+### Content-Security-Policy (CSP): an industry must-have
+
+`default-src 'self'` means: **this page may only load code and files from
+our own app**, so nothing from the internet and no inline scripts.
+
+Why it matters: in a notepad, users open files written by *anyone*. If a
+malicious file managed to inject `<script>` into our page, CSP blocks it from
+running. Electron's official **security checklist** requires a CSP, and
+without one Electron prints a security warning in the console.
+
+### `src/main/index.js` change
+
+```js
+win.loadFile('src/renderer/index.html')
+```
+
+- `loadURL(url)` loads any web address. `loadFile(path)` loads a file from
+  **our app**, with the path relative to the project root.
+- Your experiment had two `loadURL` calls in a row. Only the **last** one wins,
+  because the second load replaces the first, like typing a new address before the first
+  page finishes. We now have a single `loadFile`.
+
+### Why `src/renderer/`?
+
+Our folders now mirror Electron's processes (Lesson 1):
+
+```
+src/
+├── main/        ← main process (Node: windows, files)
+│   └── index.js
+└── renderer/    ← renderer process (the page you see)
+    └── index.html
+```
+
+Later: `src/preload/` (the bridge). Folder names that match the architecture
+help new contributors find their way around immediately.
+
+---
+
+## Step 6 — Adding the build tool (electron-vite) and TypeScript
+
+### 6.1 Install
+
+```bash
+npm install --save-dev electron-vite vite typescript
+```
+
+| Package | Role |
+|---|---|
+| `vite` | The build tool (Lesson 1, §4) |
+| `electron-vite` | Configures Vite for Electron's processes (main, preload, renderer) |
+| `typescript` | The TypeScript compiler (`tsc`). Used for **type-checking** in the next step |
+
+All three are **dev** dependencies: they build the app; users never need them.
+
+> **"install scripts blocked" warning.** npm can run a package's own scripts
+> during install. That's a common attack route (a hijacked package runs
+> malware on your machine), so newer npm **blocks them unless you approve**. The
+> blocked one, `fsevents`, is an optional macOS file-watching helper. Everything
+> works without it, so we leave it blocked.
+
+### 6.2 `electron.vite.config.ts`
+
+```ts
+import { defineConfig } from 'electron-vite'
+
+export default defineConfig({
+  main: {},
+  renderer: {},
+})
+```
+
+| Line | Meaning |
+|---|---|
+| `import { defineConfig } from 'electron-vite'` | The modern **ES module** import (replaces `require`) |
+| `export default ...` | "This is what this file provides." The tool reads it. Python: like a module-level variable another script imports |
+| `defineConfig({...})` | Does nothing at runtime; it gives your editor **autocomplete and type checks** for the config |
+| `main: {}` | Build the main process with **defaults** (entry: `src/main/index.ts`) |
+| `renderer: {}` | Build the renderer with defaults (entry: `src/renderer/index.html`) |
+
+`{}` means "no custom settings". Following the tool's **conventions** keeps the
+config tiny. We'll add `preload: {}` in M3, when we create the preload script.
+
+### 6.3 `src/main/index.js` → `src/main/index.ts`
+
+```ts
+import { join } from 'node:path'
+import { app, BrowserWindow } from 'electron'
+
+app.whenReady().then(() => {
+  const win = new BrowserWindow({ width: 800, height: 600 })
+  const devServerUrl = process.env.ELECTRON_RENDERER_URL
+
+  if (devServerUrl) win.loadURL(devServerUrl)
+  else win.loadFile(join(__dirname, '../renderer/index.html'))
+})
+```
+
+**Line 1: `import { join } from 'node:path'`**
+- `node:path` is Node's built-in path module. Python: `os.path`.
+- `join` combines path pieces with the right separator (`/` on Mac, `\` on
+  Windows). Python: `os.path.join`.
+- The `node:` prefix makes it clear this is a **built-in** Node module, not
+  something from npm. It's the modern recommended style.
+
+**Line 2: `import { app, BrowserWindow } from 'electron'`**: same as our old
+`require`, in modern syntax. (`.ts` files use `import`.)
+
+**Line 6: `const devServerUrl = process.env.ELECTRON_RENDERER_URL`**
+- `process.env` holds the **environment variables**. Python: `os.environ.get(...)`.
+- In **dev mode**, electron-vite starts a local web server for the page and
+  puts its address (`http://localhost:5173`) in this variable.
+- In a **built app** there's no server, so the variable is `undefined`
+  (JS's "no value", like Python's `None`).
+
+**Lines 8–9: `if (...) ... else ...`**
+- Dev: load the page from the **dev server**, which gives us **hot reload**
+  (edit HTML or CSS and the window updates instantly).
+- Built: load the **built file** from disk.
+- Python: `if dev_server_url: ... else: ...`. JS needs `( )` around the
+  condition; with one statement per branch, `{ }` braces are optional.
+
+**`join(__dirname, '../renderer/index.html')`**
+- `__dirname` = the folder of the **running** file. After building, that's
+  `out/main/`, so `../renderer/index.html` → `out/renderer/index.html`.
+- Python equivalent: `os.path.dirname(__file__)`.
+
+### 6.4 `package.json` changes
+
+```json
+"main": "out/main/index.js",
+"scripts": {
+  "dev": "electron-vite dev",
+  "build": "electron-vite build",
+  "start": "electron-vite preview"
+},
+```
+
+| Script | What it does | When to use |
+|---|---|---|
+| `npm run dev` | Dev server + hot reload + opens the app | **Daily development** |
+| `npm run build` | Compile everything into `out/` | Before packaging, and in CI |
+| `npm start` | Build, then run the built version | Check the "real" app behaves the same |
+
+`"main"` now points at the **built** file `out/main/index.js`. Electron only
+runs JavaScript, never TypeScript, so it runs what Vite produced.
+
+### 6.5 What is "hot reload"?
+
+**Hot reload = save a file, and the running app updates by itself.** No
+stopping, no restarting, no clicking back to where you were.
+
+**Without it** (our Step 4 setup, `electron .`):
+
+```
+edit code → save → Cmd+Q the app → npm start → wait → click back to where you were → check
+```
+
+**With it** (`npm run dev`):
+
+```
+edit code → save → look (the window has already updated)
+```
+
+That's a few seconds saved hundreds of times a day, and it keeps you focused.
+
+**How it works**
+
+1. The **dev server** (`http://localhost:5173`) serves our page to the window,
+   the way a website server serves a browser.
+2. It **watches** every file the page uses (see 6.6 for which files exactly).
+3. When you save, it sends the window a message over a **WebSocket** (a
+   connection that stays open so the server can push messages): "this file changed".
+4. The page updates.
+
+**Two levels of hot reload**
+
+| Level | What happens | When |
+|---|---|---|
+| **Full reload** | The whole page refreshes (like pressing F5). Anything you typed is lost | Editing `index.html` (what we have now) |
+| **HMR** (Hot Module Replacement) | Only the changed piece of code is swapped in; the rest of the page **keeps its state** | Editing JS/TS and CSS, and React components (React's version is called *Fast Refresh*) |
+
+Example later in the course: you've typed a paragraph into the notepad and
+change the status bar's color. With HMR the color updates and **your text stays**.
+
+**What about the main process?**
+
+Hot reload covers the **renderer** (the page). The **main process** (`src/main/`)
+can't be swapped while running. The whole Electron app has to restart. With
+plain `npm run dev`, you stop (Ctrl+C) and rerun it after editing main-process
+code. electron-vite can automate this restart with `electron-vite dev --watch`;
+we'll consider adding that once we edit the main process often.
+
+**Try it**
+
+1. `npm run dev`
+2. In `src/renderer/index.html`, change `Hello from Notepad` to anything.
+3. Save. The window updates within a second.
+
+### 6.6 Which files are watched? (and can code live outside `src/renderer/`?)
+
+**npm is not the one watching.** npm only *starts* the command in the
+`"dev"` script. **Vite** (run by electron-vite) does the watching.
+
+**Vite follows imports, not folders.** It starts at the page entry
+(`src/renderer/index.html`) and follows every `import`, then the imports of
+*those* files, and so on. The result is called the **module graph**. Every
+file in the graph is watched, **wherever it lives**:
+
+```
+src/renderer/index.html
+  └─ imports src/renderer/main.tsx
+       └─ imports src/shared/config.ts   ← outside renderer/, still watched and hot-reloaded
+```
+
+So:
+
+- A config or helper in `src/shared/` (or anywhere in the project) works
+  fine **as long as something imports it**.
+- A file **nobody imports** never affects the app, even inside `src/renderer/`.
+- Industry convention: code used by **both** processes goes in **`src/shared/`**.
+  We'll use it in M3 for the types describing file open/save messages.
+
+**Why `src/renderer/` then?** It's an electron-vite **default** (convention
+over configuration). You *can* change it:
+
+```ts
+export default defineConfig({
+  main: {},
+  renderer: { root: 'src/ui' }, // now the page entry is src/ui/index.html
+})
+```
+
+Most projects keep the defaults: less config, and every electron-vite
+developer knows where to look.
+
+**Different kinds of "config" behave differently**
+
+| You change… | What happens |
+|---|---|
+| Code imported by the page (e.g. `src/shared/config.ts`) | Hot reload (HMR) |
+| Code imported by the main process | App must restart (Ctrl+C → `npm run dev`, or `--watch`) |
+| Build config (`electron.vite.config.ts`) | Vite normally restarts the dev server by itself; if not, restart manually |
+| **User settings** saved while the app runs (e.g. font size in a JSON file) | Not part of the build at all. Our code reads the file at runtime (a later milestone) |
+
+### What a build does
+
+```
+src/main/index.ts   ──(strip types, bundle)──►  out/main/index.js
+src/renderer/index.html ──────(copy/bundle)──►  out/renderer/index.html
+```
+
+Vite **removes the types** and converts `import` into whatever Electron runs.
+`out/` is **generated**, so we added it to `.gitignore` (like
+`node_modules/`, anyone can regenerate it).
+
+### Important: Vite does NOT check types
+
+Vite only *strips* types, for speed, and never checks them. Code with a type error
+still builds. Checking is TypeScript's (`tsc`) job, which we'll set up next with
+a `tsconfig.json`.
+
+---
+
+**Next step:** `tsconfig.json`, which turns on TypeScript's type checking (in
+strict mode), and an `npm run typecheck` script.
