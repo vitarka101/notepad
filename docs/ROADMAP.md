@@ -23,10 +23,11 @@ branch, merged through a pull request, and must pass lint, type-check and tests.
 
 ### M2 — Basic editor UI
 
-- [ ] Add React; split tsconfig for main vs renderer
-- [ ] `App`, `Editor` and `StatusBar` components
-- [ ] Controlled text area with React state
-- [ ] Line and character count in the status bar
+- [x] Add React; split tsconfig for main vs renderer
+- [x] `App`, `Editor` and `StatusBar` components
+- [x] Controlled text area with React state
+- [x] Line and character count in the status bar
+- [x] Full-window layout with CSS Modules; follows OS light/dark mode
 
 ### M3 — Open and save files
 
@@ -44,7 +45,7 @@ branch, merged through a pull request, and must pass lint, type-check and tests.
 ### M5 — Testing
 
 - [ ] Vitest + React Testing Library
-- [ ] Unit tests for pure logic and components
+- [ ] Unit tests for pure logic and components (fix: emoji count as 2 characters)
 - [ ] `npm test` script
 
 ### M6 — Continuous integration

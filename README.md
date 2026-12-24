@@ -1,6 +1,6 @@
 # Notepad
 
-A simple, cross-platform desktop notepad for macOS, Windows and Linux, built with Electron and
+A simple, cross-platform desktop notepad for macOS, Windows and Linux, built with Electron, React and
 TypeScript.
 
 > **Status:** early development (v0.1). See the [roadmap](docs/ROADMAP.md) for what's done and
@@ -34,7 +34,7 @@ npm run dev
 ```
 src/
 ├── main/       # Electron main process: windows, menus, file system
-└── renderer/   # UI shown in the window
+└── renderer/   # React UI shown in the window (components in renderer/src/)
 docs/
 ├── ROADMAP.md  # milestones
 └── lessons/    # step-by-step notes on how this project was built

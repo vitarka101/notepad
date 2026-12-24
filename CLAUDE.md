@@ -1,6 +1,6 @@
 # Notepad
 
-Cross-platform desktop notepad: Electron + TypeScript, built with electron-vite. React is added in M2.
+Cross-platform desktop notepad: Electron + React + TypeScript, built with electron-vite.
 Milestones are in `docs/ROADMAP.md`.
 
 ## Commands
@@ -12,8 +12,10 @@ Milestones are in `docs/ROADMAP.md`.
 
 ## Layout
 
-- `src/main/`: main process (Node): windows, menus, file system
-- `src/renderer/`: UI, a sandboxed web page with no Node access
+- `src/main/`: main process (Node): windows, menus, file system. Type-checked by `tsconfig.node.json`
+- `src/renderer/src/`: React UI, a sandboxed web page with no Node access. Type-checked by
+  `tsconfig.web.json`. One component per file (PascalCase, named exports), styles in a
+  sibling `*.module.css`. State lives in the closest common parent and is passed down as props.
 - `src/preload/`: (M3) minimal typed API exposed with `contextBridge`
 - `src/shared/`: code used by both processes
 - `docs/lessons/`: course notes for the maintainer, not app code
@@ -22,7 +24,8 @@ Milestones are in `docs/ROADMAP.md`.
 
 - Before calling a change done, run `typecheck`, `lint` and `format:check`. All must pass.
 - Security: never enable `nodeIntegration` or disable `contextIsolation`/`sandbox`. The renderer
-  reaches the system only through the preload API. Keep the Content-Security-Policy.
+  reaches the system only through the preload API. Keep the Content-Security-Policy: scripts
+  must stay `'self'` only; `'unsafe-inline'` is allowed for styles only (Vite dev needs it).
 - Ask before adding a dependency, and check its `peerDependencies` first. TypeScript is pinned
   to `~6.0` until typescript-eslint supports 7.
 - Keep code minimal; match the existing style.
