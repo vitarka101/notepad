@@ -881,6 +881,87 @@ needs a full-screen app on screen, so it has to be checked **by hand** (below).
 3. Make Chrome or VS Code full screen (green button): the note floats on top.
 4. Right-click in the note → untick it to get the Dock icon and menu bar back.
 
+### Later bug fix: the color picker was hidden in this mode
+
+_Found during Lesson 7._ With **Show Over Full-Screen Apps** on, **Background
+Color…** seemed to do nothing.
+
+**Diagnosis (measure first, then fix).** macOS stacks windows in numbered
+**levels**: higher numbers are drawn on top. We asked macOS for our app's
+windows and their levels:
+
+```
+mode ON, after Background Color…
+window layer=1000 size=800x600   ← the note ('screen-saver' level)
+window layer=101  size=234x252   ← the color picker panel: open, but BELOW the note
+```
+
+The picker **did** open; it was hidden behind the note, because in this mode we
+raise the note to `'screen-saver'` (1000), above almost everything, including
+the picker.
+
+**Fix:** lower the note while picking, and raise it again when picking is done.
+
+```ts
+// src/main/menu.ts
+// The color panel opens below the "screen-saver" level, so it would be hidden behind the note.
+// Lower the note while picking; the page tells us when picking is done, and we raise it again.
+function pickBackground(window: BrowserWindow) {
+  if (settings.overFullScreen) window.setAlwaysOnTop(true, 'floating')
+  sendMenuEvent(window, MenuEvent.PickBackground)
+}
+
+ipcMain.on('window:picker-closed', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender)
+  if (window && settings.overFullScreen) window.setAlwaysOnTop(settings.floatOnTop, 'screen-saver')
+})
+```
+
+**How do we know picking is done?** The first idea was "when the note gets
+focus back", but testing showed Electron **doesn't** report the note losing
+focus while the color panel is open, so that signal never came. Instead the
+**page** reports it, because it can see the clearer signals:
+
+```ts
+// src/renderer/src/BackgroundPicker.tsx
+const pick = () => {
+  input.current?.showPicker()
+  // Picking is done when a color is chosen (change) or you click/type in the note again.
+  const done = new AbortController()
+  const finish = () => {
+    done.abort()
+    window.api?.pickerClosed()
+  }
+  input.current?.addEventListener('change', finish, { signal: done.signal })
+  document.addEventListener('pointerdown', finish, { signal: done.signal })
+  document.addEventListener('keydown', finish, { signal: done.signal })
+}
+```
+
+| Code                                        | Meaning                                                                                                                               |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `'change'` on the color input               | Fires when you've **chosen** a color and closed the panel (`'input'` fires while dragging)                                            |
+| `'pointerdown'` / `'keydown'` on `document` | You clicked or typed in the note: you're back                                                                                         |
+| `new AbortController()` + `{ signal }`      | One switch that removes **all three** listeners at once: `done.abort()`. Whichever event happens first wins; the others are cancelled |
+| `window.api?.pickerClosed()`                | New preload function → IPC `'window:picker-closed'` → main raises the note                                                            |
+
+`pickerClosed` was added to `src/shared/api.ts` and `src/preload/index.ts` the
+same way as `setOpacity`.
+
+**Result** (note's level through the flow, mode on):
+
+```
+mode ON                         → layer 1000
+Background Color… (picker open) → layer 3      ← below the picker (101): visible
+click back in the note          → layer 1000
+pick again                      → layer 3
+color chosen + panel closed     → layer 1000
+```
+
+> **Lesson:** "it does nothing" often means "it happened where you can't see
+> it". Measuring (here: asking macOS for window levels) found the real cause in
+> one step, instead of guessing.
+
 ---
 
 **Next step:** wrap up Lesson 5: fix the slider overlapping long first lines,

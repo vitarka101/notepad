@@ -10,7 +10,18 @@ export function BackgroundPicker({ value, onChange }: BackgroundPickerProps) {
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    const pick = () => input.current?.showPicker()
+    const pick = () => {
+      input.current?.showPicker()
+      // Picking is done when a color is chosen (change) or you click/type in the note again.
+      const done = new AbortController()
+      const finish = () => {
+        done.abort()
+        window.api?.pickerClosed()
+      }
+      input.current?.addEventListener('change', finish, { signal: done.signal })
+      document.addEventListener('pointerdown', finish, { signal: done.signal })
+      document.addEventListener('keydown', finish, { signal: done.signal })
+    }
     const reset = () => onChange(null)
     window.addEventListener(MenuEvent.PickBackground, pick)
     window.addEventListener(MenuEvent.ResetBackground, reset)

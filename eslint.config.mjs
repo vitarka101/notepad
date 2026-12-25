@@ -6,4 +6,5 @@ export default defineConfig(
   globalIgnores(['out/']),
   js.configs.recommended,
   tseslint.configs.recommended,
+  { files: ['docs/lessons/examples/**'], languageOptions: { globals: { console: 'readonly' } } },
 )

@@ -1,9 +1,16 @@
-import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import {
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { MenuEvent } from '../shared/menu-events'
+import { sharing, startSharing, stopSharing } from './sharing'
+import { createWindow, settings } from './window'
 
 const isMac = process.platform === 'darwin'
-
-export const settings = { floatOnTop: true, overFullScreen: false }
 
 type WindowAction = (window: BrowserWindow) => void
 
@@ -33,6 +40,18 @@ function setOverFullScreen(window: BrowserWindow, on: boolean) {
   setAppMenu()
 }
 
+// The color panel opens below the "screen-saver" level, so it would be hidden behind the note.
+// Lower the note while picking; the page tells us when picking is done, and we raise it again.
+function pickBackground(window: BrowserWindow) {
+  if (settings.overFullScreen) window.setAlwaysOnTop(true, 'floating')
+  sendMenuEvent(window, MenuEvent.PickBackground)
+}
+
+ipcMain.on('window:picker-closed', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender)
+  if (window && settings.overFullScreen) window.setAlwaysOnTop(settings.floatOnTop, 'screen-saver')
+})
+
 function viewItems(): MenuItemConstructorOptions[] {
   return [
     {
@@ -56,7 +75,7 @@ function viewItems(): MenuItemConstructorOptions[] {
     { type: 'separator' },
     {
       label: 'Background Color…',
-      click: onWindow((window) => sendMenuEvent(window, MenuEvent.PickBackground)),
+      click: onWindow(pickBackground),
     },
     {
       label: 'Reset Background',
@@ -65,10 +84,63 @@ function viewItems(): MenuItemConstructorOptions[] {
   ]
 }
 
+function copyShareLink() {
+  if (sharing.link) clipboard.writeText(sharing.link)
+}
+
+let sharedWindow: BrowserWindow | undefined // the window whose note is being shared
+
+async function toggleSharing(window: BrowserWindow) {
+  if (sharing.link) {
+    stopSharing()
+  } else {
+    try {
+      await startSharing()
+      sharedWindow = window
+      copyShareLink()
+    } catch (error) {
+      dialog.showErrorBox('Could not start sharing', String(error))
+    }
+  }
+  if (sharedWindow && !sharedWindow.isDestroyed()) {
+    sharedWindow.webContents.send('sharing:changed', sharing.link ?? null)
+  }
+  setAppMenu()
+}
+
+// A share link is an http(s) address with "#room=…". Anything else (e.g. a file:// path) is refused.
+function parseShareLink(text: string) {
+  const url = URL.parse(text.trim())
+  const room = url && new URLSearchParams(url.hash.slice(1)).get('room')
+  return url && room && ['http:', 'https:'].includes(url.protocol) ? url.href : undefined
+}
+
+async function joinFromClipboard() {
+  const link = parseShareLink(await clipboard.readText())
+  if (!link)
+    return dialog.showErrorBox('No share link on the clipboard', 'Copy a share link first.')
+  createWindow(link)
+}
+
+function sharingItems(): MenuItemConstructorOptions[] {
+  return [
+    { label: sharing.link ? 'Stop Sharing' : 'Start Sharing', click: onWindow(toggleSharing) },
+    { label: 'Copy Share Link', enabled: Boolean(sharing.link), click: copyShareLink },
+    { label: 'Join Shared Note from Clipboard', click: joinFromClipboard },
+  ]
+}
+
 export function setAppMenu() {
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' } as const] : []),
-    { role: 'fileMenu' },
+    {
+      label: 'File',
+      submenu: [
+        ...sharingItems(),
+        { type: 'separator' },
+        isMac ? { role: 'close' } : { role: 'quit' },
+      ],
+    },
     { role: 'editMenu' },
     {
       label: 'View',
@@ -99,6 +171,8 @@ export function showContextMenu(window: BrowserWindow) {
     { role: 'selectAll' },
     { type: 'separator' },
     ...viewItems(),
+    { type: 'separator' },
+    ...sharingItems(),
   ]
 
   Menu.buildFromTemplate(template).popup({ window })
