@@ -1,10 +1,11 @@
-import { createServer } from 'node:http'
+import { createServer, type RequestListener } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 
 // A "dumb" relay: forwards every message to the other people in the same room (the URL path).
 // It never reads the messages; each copy's CRDT (Yjs) does the merging.
-export function startRelay(port: number) {
-  const server = createServer()
+// `onPage` answers normal web requests (e.g. a browser opening the share link).
+export function startRelay(port: number, onPage?: RequestListener) {
+  const server = createServer(onPage)
   const rooms = new Map<WebSocket, string | undefined>()
 
   const relay = new WebSocketServer({ server })

@@ -1,4 +1,11 @@
-import { BrowserWindow, clipboard, dialog, Menu, type MenuItemConstructorOptions } from 'electron'
+import {
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { MenuEvent } from '../shared/menu-events'
 import { sharing, startSharing, stopSharing } from './sharing'
 
@@ -34,6 +41,18 @@ function setOverFullScreen(window: BrowserWindow, on: boolean) {
   setAppMenu()
 }
 
+// The color panel opens below the "screen-saver" level, so it would be hidden behind the note.
+// Lower the note while picking; the page tells us when picking is done, and we raise it again.
+function pickBackground(window: BrowserWindow) {
+  if (settings.overFullScreen) window.setAlwaysOnTop(true, 'floating')
+  sendMenuEvent(window, MenuEvent.PickBackground)
+}
+
+ipcMain.on('window:picker-closed', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender)
+  if (window && settings.overFullScreen) window.setAlwaysOnTop(settings.floatOnTop, 'screen-saver')
+})
+
 function viewItems(): MenuItemConstructorOptions[] {
   return [
     {
@@ -57,7 +76,7 @@ function viewItems(): MenuItemConstructorOptions[] {
     { type: 'separator' },
     {
       label: 'Background Color…',
-      click: onWindow((window) => sendMenuEvent(window, MenuEvent.PickBackground)),
+      click: onWindow(pickBackground),
     },
     {
       label: 'Reset Background',

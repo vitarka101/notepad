@@ -1339,5 +1339,272 @@ guest copy identical to host: true
 **Step 4 complete.** The editor is fully connected: typing becomes Yjs edits,
 edits sync through the relay, and your cursor stays put.
 
-**Next step:** Step 5, the browser guest: the relay serves the web version of
-our editor, so the share link opens in any browser.
+## Step 5 — The browser guest
+
+Goal: your share link opens in **any browser** (Chrome, Safari, a phone on the
+same Wi-Fi) and edits live, with nothing to install.
+
+Two pieces:
+
+1. **The server sends the page.** When a browser asks for `/`, answer with the
+   editor's built files.
+2. **The editor works without Electron.** No preload means no `window.api`, so
+   the editor reads the room from the link itself and hides desktop-only controls.
+
+### Why this is possible at all
+
+Our renderer is **just a web page**: HTML + JS + CSS. `npm run build` puts it in
+`out/renderer/`:
+
+```
+out/renderer/index.html
+out/renderer/assets/index-BZH39IIj.js    ← all our React code + Yjs, bundled into one file
+out/renderer/assets/index-B9SLFqxo.css
+```
+
+The random-looking part of the names (`BZH39IIj`) is a **content hash**: it
+changes whenever the content changes, so browsers never use an old cached copy.
+
+Electron opens these files from disk. A browser can't reach your disk, but it
+can download them over HTTP **from our server**. Same files, two ways in:
+
+```
+Your app:        Electron ──loads from disk──► out/renderer/index.html
+Friend's browser: Chrome ──GET http://192.168.1.20:1234/──► our server ──reads──► out/renderer/index.html
+```
+
+### Piece 1: a small file server
+
+New file `src/main/web-server.ts`:
+
+```ts
+import { readFile } from 'node:fs/promises'
+import type { RequestListener } from 'node:http'
+import { extname, join, sep } from 'node:path'
+
+const contentTypes: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+}
+
+// Sends the built web version of the editor (out/renderer) to browser guests.
+export function serveFiles(root: string): RequestListener {
+  return async (request, response) => {
+    const { pathname } = new URL(request.url ?? '/', 'http://localhost')
+    const file = join(root, pathname === '/' ? 'index.html' : pathname)
+    const type = contentTypes[extname(file)]
+    // Only files inside `root`, and only the types we expect: never e.g. "/../main/index.js".
+    if (!file.startsWith(root + sep) || !type) return response.writeHead(404).end()
+    try {
+      const body = await readFile(file) // read first: if it fails, no "200 OK" has been sent yet
+      response.writeHead(200, { 'Content-Type': type }).end(body)
+    } catch {
+      response.writeHead(404).end()
+    }
+  }
+}
+```
+
+| Code                                                 | Meaning                                                                                                                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `contentTypes`                                       | The **content type** tells the browser what it's receiving. Browsers refuse to run a script that isn't labelled `text/javascript`. `Record<string, string>` = a dict from string to string |
+| `serveFiles(root): RequestListener`                  | Returns a **request handler**: a function Node calls for every HTTP request, with `(request, response)`                                                                                    |
+| `new URL(request.url ?? '/', 'http://localhost')`    | `request.url` is just the path (`/assets/x.js?v=1`). `URL` needs a full address, so we add a dummy base. We only use the `pathname`, which drops `?query` parts                            |
+| `pathname === '/' ? 'index.html' : pathname`         | Asking for the site itself (`/`) means "the main page"                                                                                                                                     |
+| `join(root, …)`                                      | Build the file path on disk, e.g. `…/out/renderer/assets/x.js`. `join` also **resolves `..`**                                                                                              |
+| `extname(file)`                                      | The extension: `.js`                                                                                                                                                                       |
+| `file.startsWith(root + sep)`                        | **Security check**, explained below. `sep` = the path separator (`/` on Mac)                                                                                                               |
+| `!type`                                              | Only send the three kinds of file we expect                                                                                                                                                |
+| `response.writeHead(404).end()`                      | "Not found", sent immediately. `writeHead` returns the response, so calls can be chained                                                                                                   |
+| `await readFile(file)`                               | Read the whole file (`fs/promises` = the `await`-able version)                                                                                                                             |
+| `writeHead(200, { 'Content-Type': type }).end(body)` | "OK, here's a JS file", then the bytes                                                                                                                                                     |
+
+#### Security: path traversal
+
+A server that sends files must make sure it only sends the files you
+**intended**. The classic attack is **path traversal**: asking for
+`/../main/index.js` to climb **out** of the folder:
+
+```
+root:      …/out/renderer
+request:   /../main/index.js
+join:      …/out/main/index.js        ← outside root! (the app's main-process code)
+check:     starts with "…/out/renderer/"?  no → 404
+```
+
+`join` resolves the `..`, and then `startsWith(root + sep)` checks the result is
+still **inside** `root`. Why `+ sep`? Without it, a sibling folder like
+`…/out/renderer-secrets` would also "start with" `…/out/renderer`.
+
+The type check adds a second layer: even inside `root`, only `.html`, `.js` and
+`.css` are sent. This principle of **only allowing what you expect** is called
+an **allowlist**, and it's safer than trying to block every bad case.
+
+#### Wiring it in
+
+The relay takes an optional page handler (`src/main/relay-server.ts`):
+
+```ts
+// `onPage` answers normal web requests (e.g. a browser opening the share link).
+export function startRelay(port: number, onPage?: RequestListener) {
+  const server = createServer(onPage)
+```
+
+`createServer(handler)` calls `handler` for normal requests. WebSocket upgrade
+requests go to the `WebSocketServer` instead. **One port, two jobs** (Lesson 6,
+Part 10).
+
+And sharing passes the file server (`src/main/sharing.ts`):
+
+```ts
+sharing.stop = await startRelay(port, serveFiles(join(__dirname, '../renderer')))
+```
+
+`__dirname` = the folder of the running main code (`out/main`), so
+`../renderer` = `out/renderer`. The relay file stays a **dumb relay**; serving
+files is a separate concern in a separate file.
+
+### Piece 2: the editor without Electron
+
+#### `window.api` may be missing (`env.d.ts`)
+
+```ts
+api?: Api // only in the desktop app (from the preload); missing in a browser
+```
+
+The `?` makes TypeScript **force** us to handle the missing case everywhere we
+use `window.api`. The compiler finds every place that would crash in a
+browser.
+
+#### `App.tsx`
+
+```tsx
+// In the app, main tells us the link when sharing starts. In a browser, we were opened via the link.
+const [shareLink, setShareLink] = useState(window.api ? null : location.href)
+
+useEffect(() => window.api?.onSharingChanged(setShareLink), [])
+
+function changeOpacity(value: number) {
+  setOpacity(value)
+  window.api?.setOpacity(value)
+}
+
+{
+  window.api && <OpacitySlider value={opacity} onChange={changeOpacity} />
+}
+```
+
+| Code                                  | Meaning                                                                                                                                            |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `window.api ? null : location.href`   | In the app: not sharing yet (`null`). In a browser: **the page's own address is the share link** (`http://…:1234/#room=…`), so start connected     |
+| `window.api?.onSharingChanged(…)`     | `?.` = only if `api` exists. In a browser this does nothing (and returns `undefined`, so no cleanup)                                               |
+| `{window.api && <OpacitySlider … />}` | **Conditional rendering**: if the left side is false, React renders nothing. Window opacity is a desktop-window feature; a browser tab can't do it |
+
+#### `useSharedText.ts`
+
+```ts
+const { protocol, host, hash } = new URL(shareLink)
+const room = new URLSearchParams(hash.slice(1)).get('room')
+if (!room) return
+const server = `${protocol === 'https:' ? 'wss' : 'ws'}://${host}` // encrypted page → encrypted socket
+const provider = new WebsocketProvider(server, room, doc)
+```
+
+| Change                                 | Why                                                                                                                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `if (!room) return`                    | Someone opening `http://…:1234/` **without** `#room=` gets a plain local notepad instead of joining a room called ""                                      |
+| `protocol === 'https:' ? 'wss' : 'ws'` | A page loaded over **https** (the tunnel, Step 7) may only open **encrypted** `wss://` sockets; browsers block "mixed content". Ready now, used in Step 7 |
+
+#### Things that just work
+
+- **The CSP**: `connect-src 'self' ws: wss:` from Step 4 applies in the browser too
+  (the same `index.html`).
+- **The script tag** in `index.html` is `./assets/…`, a **relative** path, which
+  works both from disk (Electron) and from our server (`/assets/…`).
+- **The background color menu** doesn't exist in a browser (no app menu), so
+  `BackgroundPicker` never receives its event, which is harmless.
+
+### The bug the test caught: headers before the file
+
+The first version had this one-liner:
+
+```ts
+response.writeHead(200, { 'Content-Type': type }).end(await readFile(file))
+```
+
+Opening the page worked, but **every missing file hung** the browser. Running the
+server alone in Node showed why:
+
+```
+Error [ERR_HTTP_HEADERS_SENT]: Cannot write headers after they are sent to the client
+```
+
+**Order of evaluation:** JavaScript runs `writeHead(200)` **first**, then
+evaluates `.end(…)`'s argument, `await readFile(file)`. For a missing file:
+`200 OK` is already set → `readFile` fails → the `catch` tries `writeHead(404)`
+→ **not allowed**, the error escapes, and the request is never finished. (In
+plain Node, that escaped error even **crashed the whole process**.)
+
+**Fix:** read first, answer second:
+
+```ts
+const body = await readFile(file) // read first: if it fails, no "200 OK" has been sent yet
+response.writeHead(200, { 'Content-Type': type }).end(body)
+```
+
+> **Lesson:** an HTTP response is a **one-way street**: once the status line is
+> decided, you can't take it back. Do everything that can fail **before**
+> committing to `200`.
+
+### Testing
+
+The **app** hosted; **headless Chrome** (Chrome with no visible window,
+controlled by a script, with a temporary profile) opened the share link as the
+friend.
+
+Note that `curl` and `fetch` **clean up** `../` in URLs before sending them, so
+they can't test traversal. The test sent raw paths, as an attacker would:
+
+```
+1 Start Sharing                    → http://<wifi-ip>:1234/#room=<room>
+2 GET /                            → 200 text/html; charset=utf-8
+2 GET /assets/index-BZH39IIj.js    → 200 text/javascript; charset=utf-8
+2 GET /../main/index.js            → 404
+2 GET /%2e%2e/main/index.js        → 404
+2 GET /..%2fmain%2findex.js        → 404
+2 GET /assets/../../main/index.js  → 404
+2 GET /../../package.json          → 404
+2 GET /missing.js                  → 404
+2 GET /index.html?x=1              → 200 text/html; charset=utf-8
+3 browser opens link, catches up   → "hello from the app"
+4 browser: opacity slider shown?   → false | app shows it: true
+5 browser types                    → app shows "hello from the app + browser"
+6 app types                        → browser shows "hello from the app + browser + app"
+7 20 rounds both typing            → identical: true, all 20 letters from each side kept
+8 browser errors (CSP etc.)        → none
+```
+
+`%2e` is `.` and `%2f` is `/` in **URL encoding**: attackers use them to
+sneak past naive checks. All five traversal attempts were refused.
+
+### Try it
+
+1. Run **`npm run build`** once. In dev mode, the server sends the files from
+   the **last build** (`out/renderer`), not Vite's live version. (`npm start`
+   builds and runs the app in one go.)
+2. Restart the app, then **File → Start Sharing**.
+3. Paste the link into **Chrome or Safari**, or send it to a **phone on the
+   same Wi-Fi**.
+4. Type in either one. 🎉
+
+> **Dev-mode caveat:** after changing renderer code, browser guests see the
+> change only after the next `npm run build`. The app window itself still
+> hot-reloads as usual.
+
+---
+
+**Step 5 complete.** The share link opens in any browser on your network.
+
+**Next step:** Step 6, the app guest: **File → Join Shared Note…** to join a
+link from another copy of the app, and "2 people editing" in the status bar.

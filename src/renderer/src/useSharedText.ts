@@ -34,9 +34,11 @@ export function useSharedText(shareLink: string | null) {
 
   useEffect(() => {
     if (!shareLink) return
-    const { host, hash } = new URL(shareLink)
-    const room = new URLSearchParams(hash.slice(1)).get('room') ?? ''
-    const provider = new WebsocketProvider(`ws://${host}`, room, doc)
+    const { protocol, host, hash } = new URL(shareLink)
+    const room = new URLSearchParams(hash.slice(1)).get('room')
+    if (!room) return
+    const server = `${protocol === 'https:' ? 'wss' : 'ws'}://${host}` // encrypted page → encrypted socket
+    const provider = new WebsocketProvider(server, room, doc)
     return () => provider.destroy()
   }, [shareLink])
 
