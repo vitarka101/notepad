@@ -1,0 +1,18 @@
+/* A dot: red = normal, green = frozen (clicks pass through). */
+.button {
+  position: fixed;
+  top: 6px;
+  right: 140px; /* just left of the opacity slider */
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 2px solid #fff8;
+  border-radius: 50%;
+  background: #ef4444;
+  cursor: pointer;
+}
+
+.button[data-frozen='true'] {
+  background: #22c55e;
+}

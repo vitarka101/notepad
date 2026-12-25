@@ -2,5 +2,6 @@
   position: fixed;
   top: 8px;
   right: 12px;
+  z-index: 1; /* stay above the note's content (images are positioned and would cover it) */
   width: 120px;
 }

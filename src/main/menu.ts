@@ -14,8 +14,14 @@ const isMac = process.platform === 'darwin'
 
 type WindowAction = (window: BrowserWindow) => void
 
-function onWindow(action: WindowAction): MenuItemConstructorOptions['click'] {
-  return (_item, window) => {
+// Runs `action` on a window: `target` if given (the right-click menu knows its window), else the
+// focused one. A floating note can be right-clicked while another app is in use, so it may not be focused.
+function onWindow(
+  action: WindowAction,
+  target?: BrowserWindow,
+): MenuItemConstructorOptions['click'] {
+  return (_item, focused) => {
+    const window = target ?? focused
     if (window instanceof BrowserWindow) action(window)
   }
 }
@@ -52,14 +58,14 @@ ipcMain.on('window:picker-closed', (event) => {
   if (window && settings.overFullScreen) window.setAlwaysOnTop(settings.floatOnTop, 'screen-saver')
 })
 
-function viewItems(): MenuItemConstructorOptions[] {
+function viewItems(target?: BrowserWindow): MenuItemConstructorOptions[] {
   return [
     {
       label: 'Float on Top',
       type: 'checkbox',
       checked: settings.floatOnTop,
       accelerator: 'CmdOrCtrl+Shift+T',
-      click: onWindow((window) => setFloatOnTop(window, !settings.floatOnTop)),
+      click: onWindow((window) => setFloatOnTop(window, !settings.floatOnTop), target),
     },
     ...(isMac
       ? [
@@ -68,18 +74,21 @@ function viewItems(): MenuItemConstructorOptions[] {
             type: 'checkbox' as const,
             checked: settings.overFullScreen,
             enabled: settings.floatOnTop,
-            click: onWindow((window) => setOverFullScreen(window, !settings.overFullScreen)),
+            click: onWindow(
+              (window) => setOverFullScreen(window, !settings.overFullScreen),
+              target,
+            ),
           },
         ]
       : []),
     { type: 'separator' },
     {
       label: 'Background Color…',
-      click: onWindow(pickBackground),
+      click: onWindow(pickBackground, target),
     },
     {
       label: 'Reset Background',
-      click: onWindow((window) => sendMenuEvent(window, MenuEvent.ResetBackground)),
+      click: onWindow((window) => sendMenuEvent(window, MenuEvent.ResetBackground), target),
     },
   ]
 }
@@ -122,9 +131,12 @@ async function joinFromClipboard() {
   createWindow(link)
 }
 
-function sharingItems(): MenuItemConstructorOptions[] {
+function sharingItems(target?: BrowserWindow): MenuItemConstructorOptions[] {
   return [
-    { label: sharing.link ? 'Stop Sharing' : 'Start Sharing', click: onWindow(toggleSharing) },
+    {
+      label: sharing.link ? 'Stop Sharing' : 'Start Sharing',
+      click: onWindow(toggleSharing, target),
+    },
     { label: 'Copy Share Link', enabled: Boolean(sharing.link), click: copyShareLink },
     { label: 'Join Shared Note from Clipboard', click: joinFromClipboard },
   ]
@@ -170,9 +182,9 @@ export function showContextMenu(window: BrowserWindow) {
     { role: 'paste' },
     { role: 'selectAll' },
     { type: 'separator' },
-    ...viewItems(),
+    ...viewItems(window),
     { type: 'separator' },
-    ...sharingItems(),
+    ...sharingItems(window),
   ]
 
   Menu.buildFromTemplate(template).popup({ window })

@@ -1,10 +1,12 @@
+import { useEditorState } from '@tiptap/react'
 import { useEffect, useState } from 'react'
 import { BackgroundPicker } from './BackgroundPicker'
 import { textColorFor } from './color'
 import { Editor } from './Editor'
+import { FreezeButton } from './FreezeButton'
 import { OpacitySlider } from './OpacitySlider'
 import { StatusBar } from './StatusBar'
-import { useSharedText } from './useSharedText'
+import { useNoteEditor } from './useNoteEditor'
 
 export function App() {
   // In the app: a joined window gets the link as ?join=…, and main sends it when you start sharing.
@@ -12,7 +14,11 @@ export function App() {
   const [shareLink, setShareLink] = useState(
     window.api ? new URLSearchParams(location.search).get('join') : location.href,
   )
-  const [text, setText, editorRef] = useSharedText(shareLink)
+  const editor = useNoteEditor(shareLink)
+  const text = useEditorState({
+    editor,
+    selector: ({ editor }) => editor.getText({ blockSeparator: '\n' }),
+  })
   const [opacity, setOpacity] = useState(1)
   const [background, setBackground] = useState<string | null>(null)
 
@@ -31,8 +37,9 @@ export function App() {
   return (
     <>
       {window.api && <OpacitySlider value={opacity} onChange={changeOpacity} />}
+      {window.api && <FreezeButton />}
       <BackgroundPicker value={background} onChange={setBackground} />
-      <Editor ref={editorRef} text={text} onChange={setText} />
+      <Editor editor={editor} />
       <StatusBar text={text} />
     </>
   )

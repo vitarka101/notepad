@@ -39,6 +39,12 @@ branch, merged through a pull request, and must pass lint, type-check and tests.
 - [x] Show Over Full-Screen Apps (macOS, off by default) + right-click menu with all View items
 - [ ] Remember appearance settings between launches (after M3)
 
+### M2.7 — Images
+
+- [x] Rich-text editor (Tiptap) with the official Yjs binding
+- [x] Paste or drop images, shrunk to WebP; drag a corner to resize
+- [x] Images and sizes sync live while sharing
+
 ### M3 — Open and save files
 
 - [ ] Native open/save dialogs in the main process
