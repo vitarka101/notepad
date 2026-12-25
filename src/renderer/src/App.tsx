@@ -7,8 +7,11 @@ import { StatusBar } from './StatusBar'
 import { useSharedText } from './useSharedText'
 
 export function App() {
-  // In the app, main tells us the link when sharing starts. In a browser, we were opened via the link.
-  const [shareLink, setShareLink] = useState(window.api ? null : location.href)
+  // In the app: a joined window gets the link as ?join=…, and main sends it when you start sharing.
+  // In a browser, we were opened via the link itself.
+  const [shareLink, setShareLink] = useState(
+    window.api ? new URLSearchParams(location.search).get('join') : location.href,
+  )
   const [text, setText, editorRef] = useSharedText(shareLink)
   const [opacity, setOpacity] = useState(1)
   const [background, setBackground] = useState<string | null>(null)

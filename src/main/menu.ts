@@ -8,10 +8,9 @@ import {
 } from 'electron'
 import { MenuEvent } from '../shared/menu-events'
 import { sharing, startSharing, stopSharing } from './sharing'
+import { createWindow, settings } from './window'
 
 const isMac = process.platform === 'darwin'
-
-export const settings = { floatOnTop: true, overFullScreen: false }
 
 type WindowAction = (window: BrowserWindow) => void
 
@@ -89,25 +88,45 @@ function copyShareLink() {
   if (sharing.link) clipboard.writeText(sharing.link)
 }
 
+let sharedWindow: BrowserWindow | undefined // the window whose note is being shared
+
 async function toggleSharing(window: BrowserWindow) {
   if (sharing.link) {
     stopSharing()
   } else {
     try {
       await startSharing()
+      sharedWindow = window
       copyShareLink()
     } catch (error) {
       dialog.showErrorBox('Could not start sharing', String(error))
     }
   }
-  window.webContents.send('sharing:changed', sharing.link ?? null)
+  if (sharedWindow && !sharedWindow.isDestroyed()) {
+    sharedWindow.webContents.send('sharing:changed', sharing.link ?? null)
+  }
   setAppMenu()
+}
+
+// A share link is an http(s) address with "#room=…". Anything else (e.g. a file:// path) is refused.
+function parseShareLink(text: string) {
+  const url = URL.parse(text.trim())
+  const room = url && new URLSearchParams(url.hash.slice(1)).get('room')
+  return url && room && ['http:', 'https:'].includes(url.protocol) ? url.href : undefined
+}
+
+async function joinFromClipboard() {
+  const link = parseShareLink(await clipboard.readText())
+  if (!link)
+    return dialog.showErrorBox('No share link on the clipboard', 'Copy a share link first.')
+  createWindow(link)
 }
 
 function sharingItems(): MenuItemConstructorOptions[] {
   return [
     { label: sharing.link ? 'Stop Sharing' : 'Start Sharing', click: onWindow(toggleSharing) },
     { label: 'Copy Share Link', enabled: Boolean(sharing.link), click: copyShareLink },
+    { label: 'Join Shared Note from Clipboard', click: joinFromClipboard },
   ]
 }
 

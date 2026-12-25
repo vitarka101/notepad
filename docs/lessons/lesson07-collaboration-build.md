@@ -1606,5 +1606,194 @@ sneak past naive checks. All five traversal attempts were refused.
 
 **Step 5 complete.** The share link opens in any browser on your network.
 
-**Next step:** Step 6, the app guest: **File → Join Shared Note…** to join a
-link from another copy of the app, and "2 people editing" in the status bar.
+## Step 6 — The app guest
+
+Two pieces: (1) **join** a share link from the app, (2) **"2 people editing"**
+in the status bar.
+
+### Piece 1: Join Shared Note from Clipboard
+
+#### Design decisions
+
+**Join opens a new window.** If your current note joined the room directly,
+Yjs would correctly **merge both texts**: your note plus your friend's, mixed
+into one. Notes aren't saved to files yet (M3), so overwriting yours
+would lose it. **One window per document** is the standard desktop pattern
+(think of each document window in a word processor): your note stays
+untouched, and **closing the joined window leaves the room**.
+
+**The link comes from the clipboard.** Electron has no built-in text prompt
+(`window.prompt()` isn't supported), so the alternatives were building an input
+box, or reading what you've copied. Since you'll **copy** the link from a chat
+message anyway, "Join Shared Note from Clipboard" is one click, with no extra UI.
+
+#### Moving window code into `src/main/window.ts`
+
+Joining needs to **create windows** from `menu.ts`. But window creation lived in
+`index.ts`, and the window needs `settings` from `menu.ts`, and `menu.ts`
+would need the window code: a **circular import** (Step 3). So both move into
+a new file that depends on neither:
+
+```ts
+import { join } from 'node:path'
+import { BrowserWindow } from 'electron'
+
+export const settings = { floatOnTop: true, overFullScreen: false }
+
+// A note window. With `joinLink`, it opens that shared note instead of a note of its own.
+export function createWindow(joinLink?: string) {
+  const window = new BrowserWindow({
+    width: 800,
+    height: 600,
+    alwaysOnTop: settings.floatOnTop,
+    webPreferences: { preload: join(__dirname, '../preload/index.js') },
+  })
+  const search = joinLink ? `?join=${encodeURIComponent(joinLink)}` : ''
+  const devServerUrl = process.env.ELECTRON_RENDERER_URL
+
+  if (devServerUrl) window.loadURL(devServerUrl + search)
+  else window.loadFile(join(__dirname, '../renderer/index.html'), { search })
+}
+```
+
+| Code                                          | Meaning                                                                                                                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings`                                    | Moved here unchanged. `menu.ts` now imports it from `./window`                                                                                                                                      |
+| `joinLink?: string`                           | Optional: no link = your own note (the first window)                                                                                                                                                |
+| `` `?join=${encodeURIComponent(joinLink)}` `` | Pass the link to the page as a **query parameter**. `encodeURIComponent` escapes characters like `:`, `/`, `#` so the link fits **inside** another URL. Python: `urllib.parse.quote(link, safe="")` |
+| `loadURL(devServerUrl + search)`              | Dev: `http://localhost:5173/?join=…`                                                                                                                                                                |
+| `loadFile(…, { search })`                     | Built app: `file://…/index.html?join=…`. Electron adds the query to the file URL                                                                                                                    |
+
+The dependency arrows now go one way: `index → menu → window` and `index → window`.
+
+**`index.ts`** shrinks to the app's startup:
+
+```ts
+app.on('browser-window-created', (_event, window) => {
+  window.webContents.on('context-menu', () => showContextMenu(window))
+})
+
+app.whenReady().then(() => {
+  setAppMenu()
+  createWindow()
+})
+```
+
+`'browser-window-created'` fires for **every** new window, so joined windows
+get the right-click menu automatically, without `window.ts` needing to know
+about menus.
+
+#### The menu item (`src/main/menu.ts`)
+
+```ts
+// A share link is an http(s) address with "#room=…". Anything else (e.g. a file:// path) is refused.
+function parseShareLink(text: string) {
+  const url = URL.parse(text.trim())
+  const room = url && new URLSearchParams(url.hash.slice(1)).get('room')
+  return url && room && ['http:', 'https:'].includes(url.protocol) ? url.href : undefined
+}
+
+async function joinFromClipboard() {
+  const link = parseShareLink(await clipboard.readText())
+  if (!link)
+    return dialog.showErrorBox('No share link on the clipboard', 'Copy a share link first.')
+  createWindow(link)
+}
+```
+
+| Code                                         | Meaning                                                                                                                                                |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `URL.parse(text.trim())`                     | Parse the text as a URL, or return `null` if it isn't one (unlike `new URL`, which **throws**). `trim()` removes stray spaces or newlines from copying |
+| `url && …get('room')`                        | Only look for a room if it parsed                                                                                                                      |
+| `['http:', 'https:'].includes(url.protocol)` | An **allowlist** again (Step 5): only web addresses. Python: `url.scheme in ("http", "https")`                                                         |
+| `url.href`                                   | The cleaned-up full link                                                                                                                               |
+| `await clipboard.readText()`                 | Read what you copied. **Async in Electron 45** (see below)                                                                                             |
+| `return dialog.showErrorBox(…)`              | Explain instead of doing nothing                                                                                                                       |
+
+**Why validate in main?** The clipboard can contain **anything**. Opening a
+window from unchecked text is how bugs, and attacks, start: `file://` paths or
+`javascript:` links. Same principle as the opacity IPC (Lesson 5): **check
+untrusted input at the boundary**.
+
+**TypeScript caught an API change.** The first version used
+`clipboard.readText()` without `await`, and `tsc` reported:
+
+```
+Argument of type 'Promise<string>' is not assignable to parameter of type 'string'.
+```
+
+In **Electron 45**, `clipboard.readText()` and `writeText()` return
+**promises** (matching the browser's `navigator.clipboard`). Many tutorials show
+the old synchronous version. The type checker told us before anything ran.
+
+#### Which window gets told about sharing?
+
+With several windows, "the window you clicked Start Sharing in" and "the
+window you clicked **Stop** Sharing in" can differ. So main remembers the
+sharing window:
+
+```ts
+let sharedWindow: BrowserWindow | undefined // the window whose note is being shared
+
+// in toggleSharing, after a successful start:
+sharedWindow = window
+
+// after starting or stopping:
+if (sharedWindow && !sharedWindow.isDestroyed()) {
+  sharedWindow.webContents.send('sharing:changed', sharing.link ?? null)
+}
+```
+
+`isDestroyed()` guards against sending to a window that has been **closed**
+since; that would throw.
+
+#### The page reads `?join=` (`App.tsx`)
+
+```tsx
+// In the app: a joined window gets the link as ?join=…, and main sends it when you start sharing.
+// In a browser, we were opened via the link itself.
+const [shareLink, setShareLink] = useState(
+  window.api ? new URLSearchParams(location.search).get('join') : location.href,
+)
+```
+
+`location.search` = the `?join=…` part. `.get('join')` decodes it back to the
+link, or returns `null` (= your own note, not sharing) in a normal window.
+Everything else, including connecting, the cursor and catching up, is the same
+code as before.
+
+#### Test
+
+```
+File menu: Start Sharing | Copy Share Link | Join Shared Note from Clipboard | --- | Close Window
+join with clipboard ""                            → No share link on the clipboard | windows: 1
+join with clipboard "hello"                       → No share link on the clipboard | windows: 1
+join with clipboard "http://example.com/no-room"  → No share link on the clipboard | windows: 1
+join with clipboard "file:///etc/passwd#room=x"   → No share link on the clipboard | windows: 1
+join with clipboard "javascript:alert(1)#room=x"  → No share link on the clipboard | windows: 1
+Start Sharing in window 1                    → link http://<wifi-ip>:1234/#room=<room>
+join with the real link                      → ok | windows: 2
+window 2 (joined) shows                      → "my own note"
+window 1 then shows                          → "my own note + typed in window 2"
+window 2 then shows                          → "my own note + typed in window 2 + window 1"
+Stop Sharing, window 2 types                 → window 1: "…+ window 1" | window 2: "…+ window 1 (offline)"
+```
+
+| Check                                                                  | Result |
+| ---------------------------------------------------------------------- | ------ |
+| Invalid or dangerous clipboard contents are refused, no window opens   | ✅     |
+| A real link opens a **new** window that catches up                     | ✅     |
+| Edits flow both ways between windows                                   | ✅     |
+| After Stop Sharing, the joined window keeps its copy and works offline | ✅     |
+
+### Try it
+
+On **two Macs** on the same Wi-Fi (or one Mac, two windows):
+
+1. Mac A: **File → Start Sharing** (the link is copied).
+2. Send the link to Mac B (chat, AirDrop…), and **copy** it there.
+3. Mac B: **File → Join Shared Note from Clipboard**.
+
+---
+
+**Next piece:** "2 people editing" in the status bar.
