@@ -6,6 +6,22 @@ TypeScript.
 > **Status:** early development (v0.1). See the [roadmap](docs/ROADMAP.md) for what's done and
 > what's next.
 
+## Features
+
+- Rich-text note with pasted or dropped images you can resize
+- Window opacity, background color, Float on Top, and Show Over Full-Screen Apps (macOS)
+- Freeze button: the note stays visible but clicks pass through to the window underneath
+- Live sharing on your Wi-Fi: friends join from a browser or from the app
+
+## Coming next
+
+- **People count:** "2 people editing" in the status bar while sharing
+- **Share over the internet:** a free Cloudflare tunnel, so friends outside your Wi-Fi can join
+- **Installer:** a `.dmg` so friends can install the app without the source code
+- **Open and save files:** keep notes (and their images) on disk
+
+See the [roadmap](docs/ROADMAP.md) for the full plan.
+
 ## Getting started
 
 **Requirements:** [Node.js](https://nodejs.org) 22.13+ or 24+, and Git.
