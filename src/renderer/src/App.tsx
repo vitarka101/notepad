@@ -4,11 +4,15 @@ import { textColorFor } from './color'
 import { Editor } from './Editor'
 import { OpacitySlider } from './OpacitySlider'
 import { StatusBar } from './StatusBar'
+import { useSharedText } from './useSharedText'
 
 export function App() {
-  const [text, setText] = useState('')
+  const [shareLink, setShareLink] = useState<string | null>(null)
+  const [text, setText] = useSharedText(shareLink)
   const [opacity, setOpacity] = useState(1)
   const [background, setBackground] = useState<string | null>(null)
+
+  useEffect(() => window.api.onSharingChanged(setShareLink), [])
 
   useEffect(() => {
     document.body.style.backgroundColor = background ?? ''

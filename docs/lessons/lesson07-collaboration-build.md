@@ -740,7 +740,398 @@ friendlier version would say "Port 1234 is already in use by another app."
 Nothing visible happens to the text yet. The relay is running, but the
 editor isn't connected to it. That's Step 4.
 
+> **"The link doesn't open in my browser!"** Expected at this point. Opening
+> the link makes the browser send a normal HTTP request ("send me the page"),
+> but our server only handles **WebSockets** so far: `createServer()` has **no
+> request handler**. The browser connects, waits for an answer that never
+> comes, and eventually times out.
+>
+> ```
+> Browser: "GET / — please send the page" ──► relay
+> Relay:   (only forwards WebSocket messages) … no answer …
+> Browser: loading … timeout
+> ```
+>
+> Step 5 teaches the server to **send the web version of our editor** when a
+> browser asks. Then the link opens.
+
 ---
 
-**Next step:** Step 4, the `<textarea>` ↔ Yjs binding: typing becomes Yjs edits,
-and the app connects to the relay.
+## Step 4 — Connecting the editor to Yjs
+
+Three pieces:
+
+1. **The text lives in Yjs**: typing goes into a `Y.Doc` (no network yet).
+2. **Connect to the relay** while sharing.
+3. **Keep your cursor in place** when someone else's edit arrives.
+
+### The `y-websocket` dependency
+
+| Package         | Role                                                                                          | Version | License | Peer requirement                   |
+| --------------- | --------------------------------------------------------------------------------------------- | ------- | ------- | ---------------------------------- |
+| `y-websocket`   | Yjs's standard **client** for syncing a `Y.Doc` over a WebSocket. It runs in the **renderer** | 3.1.0   | MIT     | `yjs ^13.5.6` → we have 13.6.33 ✅ |
+| ↳ `y-protocols` | The message formats (sync, presence)                                                          | 1.0.7   | MIT     | `yjs ^13.0.0` ✅                   |
+
+Why not write our own client too? It handles the hard parts: **catching up**
+when someone joins late, **reconnecting** after Wi-Fi drops, and
+**presence** (who's here). These are easy to get subtly wrong. Our dumb relay just
+forwards its messages.
+
+We'll use it in piece 2. Piece 1 only uses `yjs`.
+
+### Piece 1: the text lives in Yjs
+
+Until now, the text was React state: `useState('')` in `App.tsx`. To share
+it, the **real** text must live in a `Y.Doc`, so Yjs can sync it. React state just
+**mirrors** it for display.
+
+```
+Before:   textarea ⇄ React state (text)
+
+After:    textarea ──typing──► applyChange ──► Y.Text (the real text) ◄── edits from others (piece 2)
+             ▲                                     │
+             └────── React state (text) ◄──observe─┘
+```
+
+New file `src/renderer/src/useSharedText.ts`:
+
+```ts
+import { useEffect, useState } from 'react'
+import * as Y from 'yjs'
+
+const doc = new Y.Doc()
+const sharedText = doc.getText('note')
+
+// The note's text lives in a Yjs document (so it can be shared); React state mirrors it.
+export function useSharedText() {
+  const [text, setText] = useState(sharedText.toString())
+
+  useEffect(() => {
+    const update = () => setText(sharedText.toString())
+    sharedText.observe(update)
+    return () => sharedText.unobserve(update)
+  }, [])
+
+  return [text, (next: string) => applyChange(sharedText, next)] as const
+}
+
+// Turn "the whole new text" into one small Yjs edit: keep the common start and end,
+// replace only the middle. Typing "s" at the end of "cat" becomes insert(3, "s").
+function applyChange(shared: Y.Text, next: string) {
+  const prev = shared.toString()
+  let start = 0
+  while (start < prev.length && prev[start] === next[start]) start++
+  const maxEnd = Math.min(prev.length, next.length) - start
+  let end = 0
+  while (end < maxEnd && prev.at(-1 - end) === next.at(-1 - end)) end++
+
+  doc.transact(() => {
+    shared.delete(start, prev.length - start - end)
+    shared.insert(start, next.slice(start, next.length - end))
+  })
+}
+```
+
+#### What's a custom hook?
+
+`useSharedText` is a **custom hook**: our own function that uses React's hooks
+(`useState`, `useEffect`) inside. The rules:
+
+- The name starts with **`use`** (React and ESLint rely on this convention).
+- It's called from a component, like the built-in hooks.
+
+It **packages** related logic so `App` stays simple. `App` changed by just
+**one line**:
+
+```ts
+const [text, setText] = useState('') // before
+const [text, setText] = useSharedText() // after
+```
+
+`Editor` and `StatusBar` **didn't change at all**. They still receive
+`text` and `onChange`. That's the payoff of **lifting state up** (Lesson 4):
+the text's owner changed, and the children didn't notice.
+
+#### The hook, line by line
+
+| Code                                               | Meaning                                                                                                                      |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `const doc = new Y.Doc()` (outside the function)   | **One** document for the window, created once when the file loads. Inside the function it would be recreated on every render |
+| `doc.getText('note')`                              | The shared text. The **same name** `'note'` everyone uses (Step 1)                                                           |
+| `useState(sharedText.toString())`                  | React's copy, starting with whatever the document holds                                                                      |
+| `sharedText.observe(update)`                       | "Call `update` whenever the text changes", whether we typed it or (piece 2) someone else did                                 |
+| `update = () => setText(sharedText.toString())`    | Copy the document's text into React state → re-render                                                                        |
+| `return () => sharedText.unobserve(update)`        | **Cleanup** (Lesson 5): stop observing if the component goes away                                                            |
+| `[]`                                               | Run this effect **once**, after the first render                                                                             |
+| `return [text, (next) => applyChange(…)] as const` | Same shape as `useState`: `[value, setter]`. The "setter" writes **into Yjs**, not into React                                |
+| `as const`                                         | Tells TypeScript this is a fixed pair `[string, function]`, not "an array of strings-or-functions"                           |
+
+#### `applyChange`: turning "new text" into a small edit
+
+A `<textarea>`'s `onChange` gives us the **whole new text**, not "what changed".
+But Yjs needs **edits** (`insert`/`delete` at a position). Replacing the whole
+text on every keystroke would be wrong: with two people typing, each would
+erase the other's work (that's **last-write-wins**, Lesson 6).
+
+So we **compare** old and new text:
+
+```
+prev:  c a t         next:  c h a t
+       ↑ same start (1)          same end (2): "at"
+       → the middle changed: delete 0 characters, insert "h" at position 1
+```
+
+| Code                                                         | Meaning                                                                                         |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `while (… prev[start] === next[start]) start++`              | Count matching characters **from the start**                                                    |
+| `maxEnd = Math.min(…) - start`                               | The end-matching can't overlap the start-matching                                               |
+| `while (… prev.at(-1 - end) === next.at(-1 - end)) end++`    | Count matching characters **from the end**. `.at(-1)` = last character, like Python's `s[-1]`   |
+| `shared.delete(start, prev.length - start - end)`            | Remove the old middle (often 0 characters, when you're just typing)                             |
+| `shared.insert(start, next.slice(start, next.length - end))` | Insert the new middle (often 1 character). `slice` = Python `s[a:b]`                            |
+| `doc.transact(() => { … })`                                  | Group delete + insert into **one** change: observers fire once, and it's sent as **one** update |
+
+This is a simple **diff**. It works because a keystroke, paste, cut or delete
+changes **one contiguous region**.
+
+**Unit test** (each case starts from the previous text; `delta` = the edit Yjs recorded):
+
+```
+✓ "cat"                  [{"insert":"cat"}]
+✓ "cats"                 [{"retain":3},{"insert":"s"}]
+✓ "chats"                [{"retain":1},{"insert":"h"}]
+✓ "chts"                 [{"retain":2},{"delete":1}]
+✓ "chatts"               [{"retain":2},{"insert":"at"}]
+✓ "hello there world"    [{"retain":6},{"insert":"there "}]
+✓ ""                     [{"delete":17}]
+✓ "aaaa"                 [{"retain":3},{"insert":"a"}]
+✓ "line1\nline2\n"       [{"retain":11},{"insert":"\n"}]
+… 13 cases, ALL OK
+```
+
+`retain: 3` = "skip 3 characters". Every edit is the **smallest** possible.
+
+**In the real app** (typing driven through DevTools):
+
+```
+typed c,a,t   → "cat"   cursor=3  status="Lines: 1 · Characters: 3"
+typed h at 1  → "chat"  cursor=2  status="Lines: 1 · Characters: 4"
+backspace     → "cat"   cursor=1  status="Lines: 1 · Characters: 3"
+```
+
+The app behaves exactly as before. That's the goal of this piece:
+**same behavior, new foundation**.
+
+> **Known limitation (M5):** JavaScript strings count emoji as **2** units
+> (Lesson 4's `'😀'.length === 2`). If two different emoji share their first
+> unit, `applyChange` could split one in half. The text still ends up right
+> locally, but it's an edge case worth a test later.
+
+---
+
+### Piece 2: connecting to the relay while sharing
+
+The share link is created in **main** (Step 3), but the Yjs document lives in
+the **renderer**. So main must **tell** the renderer. It's the same three-layer
+path as the opacity slider (Lesson 5), but in the **other direction**:
+
+```
+Lesson 5 (opacity):  renderer ──ipcRenderer.send──► preload ──► main      "set opacity to 0.5"
+Now (sharing):       main ──webContents.send──► preload ──► renderer      "the share link is …"
+```
+
+#### 1. Main sends the link (`src/main/menu.ts`)
+
+```ts
+async function toggleSharing(window: BrowserWindow) {
+  // ...start or stop, as before...
+  window.webContents.send('sharing:changed', sharing.link ?? null)
+  setAppMenu()
+}
+
+// in sharingItems():
+{ label: sharing.link ? 'Stop Sharing' : 'Start Sharing', click: onWindow(toggleSharing) },
+```
+
+| Code                                            | Meaning                                                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `toggleSharing(window: BrowserWindow)`          | It now needs **which window** to tell                                                                               |
+| `onWindow(toggleSharing)`                       | Our Lesson 5 helper: passes the clicked window, after checking it's a real `BrowserWindow`                          |
+| `window.webContents.send('sharing:changed', …)` | Send a message on the channel `'sharing:changed'` to that window's page. `webContents` = the page inside the window |
+| `sharing.link ?? null`                          | The link, or `null` when sharing stopped (`undefined` isn't a nice value to send)                                   |
+
+#### 2. The API type (`src/shared/api.ts`)
+
+```ts
+export type Api = {
+  setOpacity: (opacity: number) => void
+  // Calls back with the share link when sharing starts, or null when it stops. Returns "unsubscribe".
+  onSharingChanged: (callback: (link: string | null) => void) => () => void
+}
+```
+
+Read the type from left to right: `onSharingChanged` takes a **callback**
+(a function that receives `link`), and **returns** a function (`() => void`)
+that stops listening. Python: `unsubscribe = api.on_sharing_changed(callback)`.
+
+#### 3. The preload passes it through (`src/preload/index.ts`)
+
+```ts
+onSharingChanged: (callback) => {
+  const listener = (_event: IpcRendererEvent, link: string | null) => callback(link)
+  ipcRenderer.on('sharing:changed', listener)
+  return () => ipcRenderer.removeListener('sharing:changed', listener)
+},
+```
+
+| Code                                          | Meaning                                                                               |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `ipcRenderer.on('sharing:changed', listener)` | Listen for main's messages on that channel                                            |
+| `(_event, link) => callback(link)`            | Electron calls listeners with `(event, ...data)`. We pass **only** `link` to the page |
+| `return () => ipcRenderer.removeListener(…)`  | The "unsubscribe" function                                                            |
+
+**Security: why not pass `event` along?** The event object includes
+`event.sender`, which gives access to the **raw `ipcRenderer`**: the page could
+then send **any** message to main. Electron's security guide specifically warns
+about this. Our **least privilege** rule (Lesson 5) says to expose only the data.
+
+#### 4. App keeps the link in state (`App.tsx`)
+
+```ts
+const [shareLink, setShareLink] = useState<string | null>(null)
+const [text, setText] = useSharedText(shareLink)
+
+useEffect(() => window.api.onSharingChanged(setShareLink), [])
+```
+
+| Code                                                             | Meaning                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useState<string \| null>(null)`                                 | The current link; `null` = not sharing                                                                                                                                                                                                                     |
+| `useSharedText(shareLink)`                                       | The hook now gets the link as an **argument**                                                                                                                                                                                                              |
+| `useEffect(() => window.api.onSharingChanged(setShareLink), [])` | On first render, subscribe: every message from main calls `setShareLink`. The **return value** of `onSharingChanged` is the unsubscribe function, and an effect's return value is its **cleanup**, so React unsubscribes automatically. One line does both |
+
+#### 5. The hook connects while there's a link (`useSharedText.ts`)
+
+```ts
+import { WebsocketProvider } from 'y-websocket'
+
+export function useSharedText(shareLink: string | null) {
+  // ...
+  useEffect(() => {
+    if (!shareLink) return
+    const { host, hash } = new URL(shareLink)
+    const room = new URLSearchParams(hash.slice(1)).get('room') ?? ''
+    const provider = new WebsocketProvider(`ws://${host}`, room, doc)
+    return () => provider.destroy()
+  }, [shareLink])
+  // ...
+}
+```
+
+| Code                                               | Meaning                                                                                                                                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[shareLink]`                                      | Re-run this effect whenever the link **changes** (start → link, stop → `null`)                                                                                                     |
+| `if (!shareLink) return`                           | Not sharing → do nothing                                                                                                                                                           |
+| `new URL(shareLink)`                               | Parse the link into parts. Python: `urllib.parse.urlparse`                                                                                                                         |
+| `{ host, hash }`                                   | **Destructuring**: take two properties out of the object. `host` = `192.168.1.20:1234`, `hash` = `#room=3f2b…`                                                                     |
+| `hash.slice(1)`                                    | Drop the leading `#` → `room=3f2b…`                                                                                                                                                |
+| `new URLSearchParams(…).get('room')`               | Read `room` from `key=value` text. Python: `parse_qs(...)["room"]`                                                                                                                 |
+| `?? ''`                                            | If somehow missing, use an empty room name                                                                                                                                         |
+| `new WebsocketProvider(`ws://${host}`, room, doc)` | **The connection.** It opens `ws://192.168.1.20:1234/<room>` (the relay's room = URL path, Step 2), sends every local change, applies everyone else's, and catches up when joining |
+| `return () => provider.destroy()`                  | Cleanup: when sharing stops (the link changes to `null`), disconnect                                                                                                               |
+
+> **Why does the host connect to its own Wi-Fi address**, not `localhost`?
+> Both would work. Using the link means the host and guests (Steps 5–6)
+> connect the **same way**, from the same code.
+
+#### 6. Allowing WebSocket connections (CSP, `src/renderer/index.html`)
+
+```
+default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:
+```
+
+| Directive      | Meaning                                                                                                                                            |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connect-src`  | Where the page may open **network connections** (fetch, WebSocket). Without it, `default-src 'self'` applies, and the relay's address isn't "self" |
+| `'self'`       | Still allowed: the page's own origin                                                                                                               |
+| `ws:` / `wss:` | WebSocket connections, plain or encrypted (`wss:` is for the tunnel in Step 7)                                                                     |
+
+Scripts are still `'self'` only, as CLAUDE.md requires. This only allows the page
+to **send and receive data**, not to load code.
+
+### The bug the test caught: lost edits
+
+We tested with the **app as host** and a **guest**: a small Node program
+using the same `y-websocket` client, playing the friend. In the first run,
+everything worked except one case:
+
+```
+6 both type at the same time → host "hello [host] from guest!" | guest "hello [host] from guest!"
+```
+
+The guest had typed `>> ` at the start, and **it vanished from both copies**.
+Both copies agree, so the CRDT did its job, but an edit was **lost**.
+
+**Cause: a timing gap in our code.** When a remote edit arrives, `observe`
+calls `setText`, and React **schedules** a re-render for a moment later. If
+you type in that gap:
+
+```
+1. guest's ">> " arrives     → Y.Text = ">> hello from guest!"
+                               textarea still shows "hello from guest!" (React hasn't re-rendered yet)
+2. you type " [host]"        → textarea: "hello [host] from guest!"
+3. applyChange compares:       prev (Y.Text) ">> hello from guest!"
+                               next (textarea) "hello [host] from guest!"
+                             → "you deleted '>> '" → sent to everyone ❌
+```
+
+`applyChange` assumes the textarea showed the **current** Yjs text when you
+typed. The gap broke that assumption.
+
+**Fix:** update the textarea **immediately** when the text changes:
+
+```ts
+import { flushSync } from 'react-dom'
+
+// flushSync: show others' edits in the textarea immediately, before your next keystroke.
+// Otherwise applyChange would compare against stale text and erase their edit.
+const update = () => flushSync(() => setText(sharedText.toString()))
+```
+
+`flushSync(fn)` = "run `fn` and **re-render right now**, before returning".
+Normally React batches updates for speed; here **correctness** needs the
+screen to be current before the next keystroke can happen. The React docs call
+`flushSync` an escape hatch for exactly this kind of case: syncing with
+something outside React.
+
+**After the fix**, plus a stress test of **30 rounds** of both sides typing at
+the same moment:
+
+```
+1 host typed before sharing   → "hello"
+2 Start Sharing               → http://<wifi-ip>:1234/#room=<room>
+3 guest joins, catches up     → "hello"
+4 guest types                 → host shows "hello from guest"
+5 host types "!"              → guest has "hello from guest!"
+6 both type at the same time  → host ">> he [host]llo from guest!" | guest ">> he [host]llo from guest!"
+6b 30 rounds both typing at once → identical: true | guest g kept: 30 / 30 | host h kept: 30 / 30
+7 one keystroke host → guest  → 3.3 ms (incl. test overhead)
+8 Stop Sharing                → guest status: disconnected | host keeps text: "ggg…>> he [host]llo from guest!hhh…#"
+```
+
+| #     | Check                                                         | Result                                              |
+| ----- | ------------------------------------------------------------- | --------------------------------------------------- |
+| 1–3   | Text typed **before** sharing reaches a guest who joins later | ✅ (y-websocket's catch-up, through our dumb relay) |
+| 4–5   | Edits flow both ways                                          | ✅                                                  |
+| 6, 6b | Simultaneous typing: identical copies, **no lost letters**    | ✅                                                  |
+| 7     | Latency                                                       | ~3 ms                                               |
+| 8     | Stop disconnects the guest; the host keeps the text           | ✅                                                  |
+
+**Still wrong, on purpose, for piece 3:** in step 6, `[host]` was meant to go
+right after `hello` (position 5), but the guest's `>> ` arrived first and
+shifted the text by 3. In real use, that's **your cursor staying at the
+same number** while a friend types before it. The cursor should move along with
+your text.
+
+---
+
+**Next piece:** keep the cursor in place when others edit.

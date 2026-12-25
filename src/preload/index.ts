@@ -1,8 +1,13 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Api } from '../shared/api'
 
 const api: Api = {
   setOpacity: (opacity) => ipcRenderer.send('window:set-opacity', opacity),
+  onSharingChanged: (callback) => {
+    const listener = (_event: IpcRendererEvent, link: string | null) => callback(link)
+    ipcRenderer.on('sharing:changed', listener)
+    return () => ipcRenderer.removeListener('sharing:changed', listener)
+  },
 }
 
 contextBridge.exposeInMainWorld('api', api)

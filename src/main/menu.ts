@@ -70,7 +70,7 @@ function copyShareLink() {
   if (sharing.link) clipboard.writeText(sharing.link)
 }
 
-async function toggleSharing() {
+async function toggleSharing(window: BrowserWindow) {
   if (sharing.link) {
     stopSharing()
   } else {
@@ -81,12 +81,13 @@ async function toggleSharing() {
       dialog.showErrorBox('Could not start sharing', String(error))
     }
   }
+  window.webContents.send('sharing:changed', sharing.link ?? null)
   setAppMenu()
 }
 
 function sharingItems(): MenuItemConstructorOptions[] {
   return [
-    { label: sharing.link ? 'Stop Sharing' : 'Start Sharing', click: toggleSharing },
+    { label: sharing.link ? 'Stop Sharing' : 'Start Sharing', click: onWindow(toggleSharing) },
     { label: 'Copy Share Link', enabled: Boolean(sharing.link), click: copyShareLink },
   ]
 }
