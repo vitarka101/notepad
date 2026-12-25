@@ -8,7 +8,7 @@ import { useSharedText } from './useSharedText'
 
 export function App() {
   const [shareLink, setShareLink] = useState<string | null>(null)
-  const [text, setText] = useSharedText(shareLink)
+  const [text, setText, editorRef] = useSharedText(shareLink)
   const [opacity, setOpacity] = useState(1)
   const [background, setBackground] = useState<string | null>(null)
 
@@ -28,7 +28,7 @@ export function App() {
     <>
       <OpacitySlider value={opacity} onChange={changeOpacity} />
       <BackgroundPicker value={background} onChange={setBackground} />
-      <Editor text={text} onChange={setText} />
+      <Editor ref={editorRef} text={text} onChange={setText} />
       <StatusBar text={text} />
     </>
   )

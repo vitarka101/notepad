@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
@@ -10,11 +10,24 @@ const sharedText = doc.getText('note')
 // While there's a share link, it's synced with everyone in that room through the relay.
 export function useSharedText(shareLink: string | null) {
   const [text, setText] = useState(sharedText.toString())
+  const editorRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    // flushSync: show others' edits in the textarea immediately, before your next keystroke.
-    // Otherwise applyChange would compare against stale text and erase their edit.
-    const update = () => flushSync(() => setText(sharedText.toString()))
+    const update = (event: Y.YTextEvent) => {
+      const editor = editorRef.current
+      const start = editor?.selectionStart ?? 0
+      const end = editor?.selectionEnd ?? 0
+      // flushSync: show others' edits in the textarea immediately, before your next keystroke.
+      // Otherwise applyChange would compare against stale text and erase their edit.
+      flushSync(() => setText(sharedText.toString()))
+      if (editor && !event.transaction.local) {
+        const isSelection = start !== end
+        editor.setSelectionRange(
+          moveIndex(start, event.delta, isSelection),
+          moveIndex(end, event.delta),
+        )
+      }
+    }
     sharedText.observe(update)
     return () => sharedText.unobserve(update)
   }, [])
@@ -27,7 +40,25 @@ export function useSharedText(shareLink: string | null) {
     return () => provider.destroy()
   }, [shareLink])
 
-  return [text, (next: string) => applyChange(sharedText, next)] as const
+  return [text, (next: string) => applyChange(sharedText, next), editorRef] as const
+}
+
+// Where a cursor position ends up after someone else's edit. The delta lists the edit as steps
+// over the old text: retain (skip) n, insert "text", delete n. Text inserted exactly at `index`
+// goes before it only if `pushedByInsertHere` (used for a selection's start, so it stays outside).
+function moveIndex(index: number, delta: Y.YTextEvent['delta'], pushedByInsertHere = false) {
+  let pos = 0
+  let shift = 0
+  for (const op of delta) {
+    if (pos > index || (pos === index && !pushedByInsertHere)) break
+    if (op.retain) pos += op.retain
+    if (typeof op.insert === 'string') shift += op.insert.length
+    if (op.delete) {
+      shift -= Math.min(op.delete, index - pos)
+      pos += op.delete
+    }
+  }
+  return index + shift
 }
 
 // Turn "the whole new text" into one small Yjs edit: keep the common start and end,

@@ -1134,4 +1134,210 @@ your text.
 
 ---
 
-**Next piece:** keep the cursor in place when others edit.
+### Piece 3: keeping your cursor in place
+
+**The problem.** A textarea's cursor is just **two numbers**: `selectionStart`
+and `selectionEnd` (equal when nothing is selected). When a friend types
+**before** your cursor, your text moves right, but those numbers don't:
+
+```
+You:     hello| world          cursor = 5
+Friend inserts ">> " at 0
+Wrong:   >> he|llo world       cursor still 5 → now inside "hello"
+Right:   >> hello| world       cursor should become 8
+```
+
+And when React sets a new `value` on a textarea, the browser moves the cursor
+to the **end**, which is even worse. So after every remote edit we must
+**put the cursor back, shifted by what changed before it**.
+
+This is Lesson 6's **OT** idea (transform a position against a concurrent
+edit), in miniature, for the cursor only. The text itself is still merged by
+the CRDT.
+
+#### Change 1: the hook keeps a ref to the textarea
+
+```ts
+const editorRef = useRef<HTMLTextAreaElement>(null)
+// ...
+return [text, (next: string) => applyChange(sharedText, next), editorRef] as const
+```
+
+A **ref** (Lesson 5, `BackgroundPicker`) gives direct access to the real DOM
+element, here so we can read and set its cursor. The hook now returns **three**
+things, and `App` passes the ref to the editor:
+
+```tsx
+const [text, setText, editorRef] = useSharedText(shareLink)
+// ...
+<Editor ref={editorRef} text={text} onChange={setText} />
+```
+
+#### Change 2: `Editor` accepts a `ref`
+
+```tsx
+import type { Ref } from 'react'
+
+type EditorProps = {
+  text: string
+  onChange: (text: string) => void
+  ref?: Ref<HTMLTextAreaElement>
+}
+
+export function Editor({ text, onChange, ref }: EditorProps) {
+  return (
+    <textarea
+      ref={ref}
+      // ...same as before...
+    />
+  )
+}
+```
+
+| Code                             | Meaning                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ref?: Ref<HTMLTextAreaElement>` | An optional prop: "a ref to a textarea". `Ref` is React's type for anything you can pass as `ref` |
+| `ref={ref}`                      | Hand it on to the real `<textarea>`                                                               |
+
+> **React 19 change:** `ref` is now a **normal prop** for function components.
+> Older React needed a wrapper called `forwardRef`; you'll still see it in older
+> code and tutorials.
+
+`Editor` changed for the first time since Lesson 4, but only to **pass a ref
+through**. It still doesn't know anything about Yjs.
+
+#### Change 3: save the cursor, update, restore it shifted
+
+```ts
+const update = (event: Y.YTextEvent) => {
+  const editor = editorRef.current
+  const start = editor?.selectionStart ?? 0
+  const end = editor?.selectionEnd ?? 0
+  // flushSync: show others' edits in the textarea immediately, before your next keystroke.
+  // Otherwise applyChange would compare against stale text and erase their edit.
+  flushSync(() => setText(sharedText.toString()))
+  if (editor && !event.transaction.local) {
+    const isSelection = start !== end
+    editor.setSelectionRange(
+      moveIndex(start, event.delta, isSelection),
+      moveIndex(end, event.delta),
+    )
+  }
+}
+```
+
+| Code                             | Meaning                                                                                                                                                                                                     |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `(event: Y.YTextEvent)`          | `observe` passes an **event** describing the change. We ignored it before                                                                                                                                   |
+| `editor?.selectionStart ?? 0`    | Save the cursor **before** updating (the update moves it to the end). `?.` because the ref could be empty before the first render                                                                           |
+| `flushSync(…)`                   | Update the textarea now (piece 2)                                                                                                                                                                           |
+| `!event.transaction.local`       | Only for **others'** edits. When **you** type, the browser already put your cursor in the right place. `local` is `true` for changes made in this window, `false` for updates that arrived over the network |
+| `editor.setSelectionRange(a, b)` | Put the cursor/selection back, at the shifted positions                                                                                                                                                     |
+| `isSelection`                    | Whether text is selected (explained below)                                                                                                                                                                  |
+
+#### Change 4: `moveIndex`, computing the shift
+
+```ts
+// Where a cursor position ends up after someone else's edit. The delta lists the edit as steps
+// over the old text: retain (skip) n, insert "text", delete n. Text inserted exactly at `index`
+// goes before it only if `pushedByInsertHere` (used for a selection's start, so it stays outside).
+function moveIndex(index: number, delta: Y.YTextEvent['delta'], pushedByInsertHere = false) {
+  let pos = 0
+  let shift = 0
+  for (const op of delta) {
+    if (pos > index || (pos === index && !pushedByInsertHere)) break
+    if (op.retain) pos += op.retain
+    if (typeof op.insert === 'string') shift += op.insert.length
+    if (op.delete) {
+      shift -= Math.min(op.delete, index - pos)
+      pos += op.delete
+    }
+  }
+  return index + shift
+}
+```
+
+The **delta** (from Step 4, piece 1's test output) describes an edit as steps
+walking through the **old** text:
+
+```
+[{ retain: 6 }, { insert: "there " }]  = skip 6 characters, then insert "there "
+[{ retain: 2 }, { delete: 1 }]         = skip 2, then delete 1
+```
+
+`moveIndex` walks those steps until it passes your cursor, adding up how the
+text **before** the cursor changed:
+
+| Code                                        | Meaning                                                                                                                                       |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pos`                                       | How far we've walked in the old text                                                                                                          |
+| `shift`                                     | How much the cursor must move (+ right, − left)                                                                                               |
+| `if (pos > index …) break`                  | We've passed the cursor: later edits don't affect it                                                                                          |
+| `if (op.retain) pos += op.retain`           | Skipping text: walk forward, no shift                                                                                                         |
+| `shift += op.insert.length`                 | Text inserted before the cursor → move right by its length                                                                                    |
+| `shift -= Math.min(op.delete, index - pos)` | Text deleted before the cursor → move left. `Math.min` handles a delete that **runs past** the cursor: only the part before the cursor counts |
+| `typeof op.insert === 'string'`             | Yjs can also insert non-text items; we only count text                                                                                        |
+| `Y.YTextEvent['delta']`                     | TypeScript: "the type of the `delta` property of `YTextEvent`", so we don't have to rewrite it                                                |
+| `pushedByInsertHere = false`                | A **default parameter**, same as Python's `def f(x, push=False)`                                                                              |
+
+**Walkthrough:** cursor at 5 in `hello| world`, friend's delta
+`[{ insert: ">> " }]`:
+
+```
+op 1: pos 0 < 5, insert ">> " → shift = 3
+end   → 5 + 3 = 8   →   ">> hello| world" ✅
+```
+
+#### The edge case: text inserted exactly at the cursor
+
+If the friend inserts **exactly at** your position, should your cursor go
+before or after their text? There's no single right answer, but there must be a
+**rule**:
+
+| Situation           | Rule                                            | Why                                                                                            |
+| ------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Plain cursor        | Stay **before** the inserted text               | Like a tie-break (Lesson 6): pick one and be consistent                                        |
+| Selection **start** | Move **after** it (`pushedByInsertHere = true`) | Text inserted at a selection's edge should land **outside** the selection, not get added to it |
+| Selection **end**   | Stay **before** it                              | Same reason, other edge                                                                        |
+
+The first test run caught this: with `hello` selected, the friend's `AB` at
+position 0 **joined the selection** (`|ABhello|`). Adding the rule fixed it.
+
+### Test results
+
+The app as host, a guest program editing around the host's cursor. `|` marks
+the host's cursor or selection:
+
+```
+host cursor after "hello"                     → "hello| world"
+guest inserts ">> " BEFORE the cursor         → ">> hello| world"
+guest inserts "!" AFTER the cursor            → ">> hello| world!"
+guest deletes ">> " (before the cursor)       → "hello| world!"
+host types "," at its cursor                  → "hello,| world!"
+host selects "hello", guest inserts "AB" at 0 → "AB|hello|, world!"
+guest deletes "Bhe" (overlaps the selection)  → "A|llo|, world!"
+guest inserts "X" exactly AT the cursor       → "Al|Xlo, world!"
+guest copy identical to host: true
+```
+
+| Check                                                                            | Result |
+| -------------------------------------------------------------------------------- | ------ |
+| Insert/delete **before** the cursor moves it                                     | ✅     |
+| Edit **after** the cursor doesn't                                                | ✅     |
+| Your own typing lands at your cursor                                             | ✅     |
+| A selection keeps covering the same text, and shrinks when part of it is deleted | ✅     |
+| The earlier 30-round stress test still passes (no lost letters)                  | ✅     |
+
+> **Industry note:** Yjs also offers **relative positions**
+> (`Y.createRelativePositionFromTypeIndex`), which anchor a cursor to a
+> **character ID** instead of a number, the CRDT way. Editor bindings like
+> `y-codemirror` use them. Our `moveIndex` is simpler and teaches the idea; for a
+> bigger editor, relative positions would be the next step.
+
+---
+
+**Step 4 complete.** The editor is fully connected: typing becomes Yjs edits,
+edits sync through the relay, and your cursor stays put.
+
+**Next step:** Step 5, the browser guest: the relay serves the web version of
+our editor, so the share link opens in any browser.
