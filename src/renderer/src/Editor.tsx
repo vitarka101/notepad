@@ -1,19 +1,6 @@
-import type { Ref } from 'react'
+import { EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
 import styles from './Editor.module.css'
 
-type EditorProps = {
-  text: string
-  onChange: (text: string) => void
-  ref?: Ref<HTMLTextAreaElement>
-}
-
-export function Editor({ text, onChange, ref }: EditorProps) {
-  return (
-    <textarea
-      ref={ref}
-      className={styles.editor}
-      value={text}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  )
+export function Editor({ editor }: { editor: TiptapEditor }) {
+  return <EditorContent editor={editor} className={styles.editor} />
 }
